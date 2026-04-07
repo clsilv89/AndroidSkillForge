@@ -13,66 +13,47 @@ internal fun buildCategory3Full(): Category = Category(
     description = "Coroutines, Flow, serialization, networking with Retrofit and OkHttp.",
     iconName = "business_logic",
     challenges = listOf(
-        // ─────────────────────────────────────────────────────────────────────
-        // 3.1 Background Tasks
-        // ─────────────────────────────────────────────────────────────────────
+        // ── Background & Services ────────────────────────────────────────────────
+
         Challenge(
             id = "cat3_bg_junior",
             categoryId = "cat3",
             title = "Coroutine in ViewModel",
             difficulty = Difficulty.JUNIOR,
-            theoryContent ="""
-                Kotlin coroutines are a concurrency design pattern that you can use on Android to simplify code that executes asynchronously. A coroutine is a suspendable computation — it can suspend its execution at certain points and resume later without blocking a thread. This makes them far more efficient than traditional thread-based approaches.
+            theoryContent = """
+                Coroutines are Kotlin's solution for asynchronous programming. Unlike threads, coroutines are lightweight — you can launch thousands of them without exhausting system resources. They are built on the concept of suspension: a coroutine can suspend its execution at a suspension point and resume later, freeing the underlying thread while waiting.
 
-                The `viewModelScope` is a `CoroutineScope` provided by the `androidx.lifecycle:lifecycle-viewmodel-ktx` artifact. Every coroutine launched in this scope is automatically cancelled when the ViewModel is cleared, preventing memory leaks. You launch work inside a ViewModel like this:
+                In Android, the recommended way to launch coroutines is from a ViewModel using viewModelScope. This scope is tied to the ViewModel lifecycle and cancels automatically when the ViewModel is cleared, preventing memory leaks and unnecessary work.
 
-                ```kotlin
-                class MyViewModel : ViewModel() {
-                    fun loadData() {
-                        viewModelScope.launch {
-                            val result = repository.fetchData() // suspend function
-                            _uiState.value = result
-                        }
+                The basic builder is launch, which fires a coroutine and does not return a result. For I/O operations, always switch to the IO dispatcher:
+
+                ```
+                viewModelScope.launch(Dispatchers.IO) {
+                    val result = repository.fetchData()
+                    withContext(Dispatchers.Main) {
+                        _uiState.value = result
                     }
                 }
                 ```
 
-                The `launch` builder starts a new coroutine and returns a `Job`. It is fire-and-forget: the caller does not wait for the result. The `suspend` modifier on a function means it can be paused and resumed later. Marking a function `suspend` does not make it run on a background thread automatically — you must use a `Dispatcher` such as `Dispatchers.IO` for blocking I/O work:
+                Error handling in coroutines is done with try/catch blocks or a CoroutineExceptionHandler installed at the scope level. Structured concurrency ensures that if a child coroutine throws, its parent and siblings are also cancelled, maintaining consistency.
 
-                ```kotlin
-                suspend fun fetchData(): String = withContext(Dispatchers.IO) {
-                    // blocking network or disk call here
-                    api.getData()
-                }
-                ```
-
-                For testing coroutines in ViewModels you use `runTest` from `kotlinx-coroutines-test`, which replaces the real coroutine scheduler with a `TestCoroutineScheduler`. You also inject a `TestDispatcher` (e.g. `UnconfinedTestDispatcher` or `StandardTestDispatcher`) and set it as the main dispatcher via `Dispatchers.setMain`:
-
-                ```kotlin
-                @Test
-                fun loadData_success_updatesUiState() = runTest {
-                    Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-                    val vm = MyViewModel(fakeRepository)
-                    vm.loadData()
-                    assertEquals(expectedState, vm.uiState.value)
-                }
-                ```
-
-                Always call `Dispatchers.resetMain()` in `@AfterEach` to avoid polluting other tests. Prefer injecting dispatchers rather than hardcoding `Dispatchers.IO` inside your ViewModel so that tests remain deterministic.
+                Always prefer StateFlow over LiveData for exposing state from a ViewModel. StateFlow is a coroutine-native, lifecycle-unaware hot flow that replays the latest value to new collectors, making it ideal for UI state.
             """.trimIndent(),
             requirements = listOf(
-                "Launch a coroutine inside viewModelScope to fetch data from a repository",
-                "Use a suspend function that offloads work to Dispatchers.IO via withContext",
-                "Expose UI state through StateFlow updated inside the coroutine",
-                "Write a unit test using runTest and UnconfinedTestDispatcher",
-                "Cancel any in-flight work when the user navigates away (rely on viewModelScope cancellation)"
+                "Create a ViewModel with a viewModelScope.launch block",
+                "Perform a suspend function call inside the coroutine",
+                "Expose the result via StateFlow<UiState>",
+                "Handle exceptions with try/catch and emit an Error state",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3BgJuniorTest",
             ),
             hints = listOf(
-                "Inject a CoroutineDispatcher parameter and default it to Dispatchers.IO so tests can substitute a TestDispatcher",
-                "Use Dispatchers.setMain(testDispatcher) in @BeforeEach and Dispatchers.resetMain() in @AfterEach",
-                "Collect StateFlow values in tests with turbine or by asserting .value after the coroutine completes"
+                "Use viewModelScope.launch for fire-and-forget work",
+                "Switch dispatchers with withContext rather than passing them to launch",
             ),
-            validationType = ValidationType.UnitTest("Cat3BgJuniorTest")
+            relatedTopics = listOf("Coroutines", "ViewModel", "StateFlow"),
         ),
 
         Challenge(
@@ -80,85 +61,86 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "ForegroundService",
             difficulty = Difficulty.INTERMEDIATE,
-            theoryContent ="""
-                A `ForegroundService` is a type of Android Service that performs an operation the user is actively aware of, such as playing music or tracking location. Because it runs in the foreground from the user's perspective, the system is far less likely to kill it under memory pressure compared to a regular background service.
+            theoryContent = """
+                A ForegroundService is an Android Service that performs a noticeable operation and must show a persistent notification for as long as it runs. Unlike background services, foreground services are much less likely to be killed by the system under memory pressure, making them suitable for music playback, GPS tracking, or file uploads.
 
-                To create a foreground service you extend `Service`, override `onStartCommand`, and call `startForeground(notificationId, notification)` within a few seconds of starting. Failing to call `startForeground` promptly causes an ANR or `ForegroundServiceDidNotStartInTimeException` on Android 12+. The notification you provide must have a valid channel (required on Android 8+):
+                To start a foreground service on API 26+, call startForeground(notificationId, notification) inside onStartCommand. On Android 12 (API 31) and above you must also declare the foreground service type in the manifest and request the FOREGROUND_SERVICE permission:
 
-                ```kotlin
-                class MusicService : Service() {
-                    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-                        val notification = buildNotification()
-                        startForeground(NOTIFICATION_ID, notification)
-                        // start actual work
-                        return START_STICKY
-                    }
-                    override fun onBind(intent: Intent?): IBinder? = null
-                }
                 ```
-
-                On Android 9 (API 28) and above, you must declare the `android.permission.FOREGROUND_SERVICE` permission in the manifest. On Android 14 (API 34) you must also declare the foreground service type (e.g. `mediaPlayback`, `location`) both in the manifest `<service>` tag and programmatically when calling `startForeground`:
-
-                ```xml
                 <service
-                    android:name=".MusicService"
-                    android:foregroundServiceType="mediaPlayback" />
+                    android:name=".UploadService"
+                    android:foregroundServiceType="dataSync"
+                    android:exported="false" />
                 ```
 
-                To stop a foreground service call `stopForeground(STOP_FOREGROUND_REMOVE)` followed by `stopSelf()`, or call `stopService(intent)` from the caller. The return value of `onStartCommand` controls restart behavior: `START_STICKY` restarts the service with a null intent after it is killed; `START_NOT_STICKY` does not restart; `START_REDELIVER_INTENT` restarts with the original intent.
+                Communication between a foreground service and the rest of the app can be achieved in several ways: broadcasts, bound service callbacks, or shared state via a repository/ViewModel exposed through a singleton. The cleanest modern approach is to inject a shared repository into the service via Hilt and emit updates into a SharedFlow.
+
+                Stopping a foreground service is done by calling stopSelf() from within the service or stopService() from outside. Always remove the foreground notification by calling stopForeground(STOP_FOREGROUND_REMOVE) before stopping, or Android will orphan the notification.
+
+                On Android 14+, Google introduced exact foreground service type restrictions. Declare the correct type (camera, location, mediaPlayback, microphone, phoneCall, dataSync, connectedDevice, mediaProjection, remoteMessaging, or systemExempted) to avoid SecurityExceptions at runtime.
             """.trimIndent(),
             requirements = listOf(
-                "Extend Service and override onStartCommand to call startForeground within the method",
-                "Create a NotificationChannel for Android 8+ and build a valid Notification with a content title and intent",
-                "Declare FOREGROUND_SERVICE permission and the service entry in AndroidManifest.xml",
-                "Return START_STICKY from onStartCommand and implement graceful shutdown via stopForeground and stopSelf",
-                "Handle Android 14 foreground service type requirements"
-            ),
-            hints = listOf(
-                "Create the NotificationChannel in the Application class or early in Activity.onCreate to guarantee it exists before the service starts",
-                "Use a PendingIntent with FLAG_IMMUTABLE (required on Android 12+) for the notification tap action",
-                "Test service lifecycle with ServiceTestRule from the androidx.test.rule:service-testing artifact"
+                "Create a Service subclass that calls startForeground in onStartCommand",
+                "Build and post a persistent notification with a PendingIntent",
+                "Declare correct permissions and foregroundServiceType in the manifest",
+                "Implement stopSelf and stopForeground cleanup",
             ),
             validationType = ValidationType.Combined(
-                checklist = listOf(
-                    ChecklistItem("Service extends Service and calls startForeground in onStartCommand"),
-                    ChecklistItem("NotificationChannel created for API 26+"),
-                    ChecklistItem("FOREGROUND_SERVICE permission declared in manifest"),
-                    ChecklistItem("stopForeground and stopSelf called on completion")
+                types = listOf(
+                    ValidationType.Checklist(
+                        items = listOf(
+                            ChecklistItem(
+                                description = "Service calls startForeground with a valid Notification",
+                                hint = "Call startForeground(NOTIFICATION_ID, notification) inside onStartCommand before returning START_STICKY",
+                            ),
+                            ChecklistItem(
+                                description = "Manifest declares foregroundServiceType and FOREGROUND_SERVICE permission",
+                                hint = "Add android:foregroundServiceType=\"dataSync\" to the <service> tag in AndroidManifest.xml",
+                            ),
+                            ChecklistItem(
+                                description = "Service stops itself and removes the notification when work finishes",
+                                hint = "Call stopForeground(STOP_FOREGROUND_REMOVE) then stopSelf()",
+                            ),
+                            ChecklistItem(
+                                description = "Activity starts and stops the service with Intents",
+                                hint = "Use startForegroundService(intent) on API 26+ instead of startService",
+                            ),
+                        ),
+                    ),
+                    ValidationType.Quiz(
+                        questions = listOf(
+                            QuizQuestion(
+                                question = "Which method must be called inside onStartCommand to keep a service in the foreground?",
+                                options = listOf("startForeground()", "setForeground()", "promoteForeground()", "runForeground()"),
+                                correctIndex = 0,
+                                explanation = "startForeground(id, notification) promotes the service to foreground status and displays the required persistent notification.",
+                            ),
+                            QuizQuestion(
+                                question = "What happens if you do NOT call startForeground within 5 seconds of starting a foreground service on Android 12+?",
+                                options = listOf(
+                                    "The service continues running silently",
+                                    "A ForegroundServiceDidNotStartInTimeException is thrown",
+                                    "The notification is delayed",
+                                    "The service is converted to a background service",
+                                ),
+                                correctIndex = 1,
+                                explanation = "Android 12 introduced a strict 5-second window for calling startForeground. Failure causes a ForegroundServiceDidNotStartInTimeException ANR.",
+                            ),
+                            QuizQuestion(
+                                question = "Which return value from onStartCommand tells the OS to recreate the service with a null Intent after it is killed?",
+                                options = listOf("START_NOT_STICKY", "START_STICKY", "START_REDELIVER_INTENT", "START_FLAG_REDELIVERY"),
+                                correctIndex = 1,
+                                explanation = "START_STICKY causes the OS to recreate the service with a null Intent after killing it. START_REDELIVER_INTENT recreates it with the last Intent redelivered.",
+                            ),
+                        ),
+                    ),
                 ),
-                quiz = listOf(
-                    QuizQuestion(
-                        question = "What happens if startForeground is not called within the required time after starting a foreground service on Android 12+?",
-                        options = listOf(
-                            "The service runs silently in the background without a notification",
-                            "The system throws ForegroundServiceDidNotStartInTimeException",
-                            "The service is silently converted to a background service",
-                            "The application is immediately force-stopped"
-                        ),
-                        correctIndex = 1
-                    ),
-                    QuizQuestion(
-                        question = "Which return value from onStartCommand causes the service to restart after being killed, but with a null intent?",
-                        options = listOf(
-                            "START_NOT_STICKY",
-                            "START_REDELIVER_INTENT",
-                            "START_STICKY",
-                            "START_FLAG_RETRY"
-                        ),
-                        correctIndex = 2
-                    ),
-                    QuizQuestion(
-                        question = "Starting with Android 14 (API 34), what additional step is required when calling startForeground?",
-                        options = listOf(
-                            "Pass a WakeLock to prevent CPU suspension",
-                            "Specify the foreground service type matching the manifest declaration",
-                            "Acquire BIND_FOREGROUND_SERVICE permission at runtime",
-                            "Register a BroadcastReceiver before starting the service"
-                        ),
-                        correctIndex = 1
-                    )
-                )
-            )
+            ),
+            hints = listOf(
+                "On API 26+ use ContextCompat.startForegroundService to handle version differences",
+                "Use NotificationChannels on API 26+ or the notification will not appear",
+            ),
+            relatedTopics = listOf("Services", "Notifications", "Lifecycle"),
         ),
 
         Challenge(
@@ -166,81 +148,88 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "Bound Service with AIDL",
             difficulty = Difficulty.ADVANCED,
-            theoryContent ="""
-                A bound service allows other application components (or even other processes) to bind to it and interact with it through a defined interface. When all clients unbind, the service is destroyed. Binding is done by calling `bindService(intent, serviceConnection, flags)` and receiving the binder in `ServiceConnection.onServiceConnected`.
+            theoryContent = """
+                A Bound Service allows components — activities, fragments, or other services — to bind to it and interact with it through a client-server interface. When all clients unbind, the service is eligible for destruction. This lifecycle differs fundamentally from started services, which run until explicitly stopped.
 
-                For same-process communication, you return a local `Binder` subclass from `onBind`. For inter-process communication (IPC), Android provides the Android Interface Definition Language (AIDL). AIDL generates stub code that marshals method calls across process boundaries using Binder transactions. You define the interface in an `.aidl` file:
+                For simple in-process binding, you return an IBinder from onBind backed by a plain Binder subclass. For cross-process communication (IPC), Android provides AIDL (Android Interface Definition Language). AIDL lets you define a strongly-typed interface that the Android build system converts into Java/Kotlin Proxy and Stub classes for marshalling calls across process boundaries.
 
-                ```aidl
-                // IRemoteCalculator.aidl
-                interface IRemoteCalculator {
-                    int add(int a, int b);
+                Define an AIDL interface in an .aidl file:
+
+                ```
+                // IDownloadService.aidl
+                interface IDownloadService {
+                    void startDownload(String url);
+                    int getProgress();
                 }
                 ```
 
-                The build system generates a Java/Kotlin class with `Stub` (server-side, extend it in your service) and `Stub.asInterface` (client-side, wrap the IBinder you receive). Your service returns the stub from `onBind`:
+                Implement the generated Stub in your service, return it from onBind, and connect from the client by casting the IBinder to the generated interface:
 
-                ```kotlin
-                class CalculatorService : Service() {
-                    private val binder = object : IRemoteCalculator.Stub() {
-                        override fun add(a: Int, b: Int): Int = a + b
+                ```
+                val connection = object : ServiceConnection {
+                    override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                        service = IDownloadService.Stub.asInterface(binder)
                     }
-                    override fun onBind(intent: Intent): IBinder = binder
+                    override fun onServiceDisconnected(name: ComponentName) { service = null }
                 }
+                bindService(intent, connection, Context.BIND_AUTO_CREATE)
                 ```
 
-                For lighter-weight IPC without AIDL, you can use a `Messenger`. You wrap a `Handler` in a `Messenger`, send it to the client via the binder, and the client sends `Message` objects back. This is simpler but serial — all messages are processed one at a time.
+                AIDL supports primitive types, String, CharSequence, List, Map, Parcelable, and other AIDL interfaces. Complex objects must implement Parcelable. Keep AIDL interfaces minimal — each call crosses a process boundary and involves serialization overhead.
 
-                `ServiceConnection` must be managed carefully: call `unbindService` in `onStop` or `onDestroy` to avoid leaks. The `BIND_AUTO_CREATE` flag starts the service if it is not already running. The `onServiceDisconnected` callback fires when the process hosting the service crashes — handle this to reconnect if needed.
+                For single-process apps, prefer Messenger over AIDL. Messenger wraps AIDL in a simpler message-passing model using Handler and is sufficient when you do not need concurrent access from multiple threads.
             """.trimIndent(),
             requirements = listOf(
-                "Define an AIDL interface with at least two methods and place the .aidl file in the correct source set",
-                "Implement the AIDL Stub inside the Service and return it from onBind",
-                "Bind to the service from an Activity using ServiceConnection and BIND_AUTO_CREATE",
-                "Unbind from the service in the appropriate lifecycle method to prevent leaks",
-                "Write a unit test that verifies the binder method logic independently of the IPC layer"
-            ),
-            hints = listOf(
-                "Place .aidl files under src/main/aidl mirroring the package structure, e.g. src/main/aidl/com/example/IMyService.aidl",
-                "Use Messenger instead of AIDL when you only need one-way or simple two-way messaging without custom Parcelable types",
-                "Test the Stub implementation directly by instantiating it in a unit test — no need for a running service"
+                "Create an .aidl file defining at least two methods",
+                "Implement the Stub in a Service subclass",
+                "Bind to the service from an Activity using ServiceConnection",
+                "Call AIDL methods from the bound client and display the result",
+                "Properly unbind in onStop to prevent leaks",
             ),
             validationType = ValidationType.Combined(
-                checklist = null,
-                quiz = listOf(
-                    QuizQuestion(
-                        question = "What is the primary purpose of AIDL in Android development?",
-                        options = listOf(
-                            "To define layouts in a declarative way similar to XML",
-                            "To generate marshaling code for inter-process communication via Binder",
-                            "To configure build variants and product flavors",
-                            "To describe REST API interfaces similar to Retrofit annotations"
-                        ),
-                        correctIndex = 1
+                types = listOf(
+                    ValidationType.UnitTest(
+                        testClassName = "Cat3BgAdvancedTest",
                     ),
-                    QuizQuestion(
-                        question = "Which ServiceConnection callback is called when the remote process hosting the service crashes unexpectedly?",
-                        options = listOf(
-                            "onServiceConnected",
-                            "onBindingDied",
-                            "onServiceDisconnected",
-                            "onNullBinding"
+                    ValidationType.Quiz(
+                        questions = listOf(
+                            QuizQuestion(
+                                question = "What does AIDL stand for?",
+                                options = listOf(
+                                    "Android Interface Definition Language",
+                                    "Android Internal Data Layer",
+                                    "Application Interface Design Logic",
+                                    "Android IPC Development Layer",
+                                ),
+                                correctIndex = 0,
+                                explanation = "AIDL stands for Android Interface Definition Language. It is used to define the programming interface for IPC between processes.",
+                            ),
+                            QuizQuestion(
+                                question = "When should you use Messenger instead of AIDL?",
+                                options = listOf(
+                                    "When you need concurrent multi-threaded access to the service",
+                                    "When all clients are in the same process",
+                                    "When you need simple sequential message-passing and not simultaneous multi-threaded calls",
+                                    "When performance is critical and marshalling overhead must be zero",
+                                ),
+                                correctIndex = 2,
+                                explanation = "Messenger handles one call at a time via a Handler, making it simpler but not suitable for concurrent multi-threaded IPC. AIDL supports concurrent calls.",
+                            ),
+                            QuizQuestion(
+                                question = "What must custom objects implement to be passed through AIDL?",
+                                options = listOf("Serializable", "Parcelable", "Cloneable", "Externalizable"),
+                                correctIndex = 1,
+                                explanation = "AIDL requires objects passed across process boundaries to implement Parcelable, which provides efficient binary serialization.",
+                            ),
                         ),
-                        correctIndex = 2
                     ),
-                    QuizQuestion(
-                        question = "When is a bound service destroyed by the system?",
-                        options = listOf(
-                            "When the device screen turns off",
-                            "When all clients have called unbindService",
-                            "After a fixed timeout determined by the system",
-                            "When available RAM drops below a threshold"
-                        ),
-                        correctIndex = 1
-                    )
                 ),
-                unitTestClass = "Cat3BgAdvancedTest"
-            )
+            ),
+            hints = listOf(
+                "Place .aidl files in src/main/aidl matching your package structure",
+                "Call unbindService in onStop, not onDestroy, to avoid leaking the connection",
+            ),
+            relatedTopics = listOf("AIDL", "IPC", "Bound Services", "Binder"),
         ),
 
         Challenge(
@@ -248,153 +237,136 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "Background Strategy Comparison",
             difficulty = Difficulty.EXPERT,
-            theoryContent ="""
-                Android imposes increasingly strict limits on background execution to preserve battery life. Choosing the right background mechanism requires understanding the guarantees, constraints, and appropriate use cases for each option.
+            theoryContent = """
+                Android imposes strict constraints on background work to preserve battery life and memory. Choosing the wrong background mechanism results in either wasted battery, unreliable execution, or ANRs. Understanding the trade-offs between WorkManager, ForegroundService, JobScheduler, AlarmManager, and coroutine-based approaches is essential for expert-level Android development.
 
-                `WorkManager` is the recommended solution for deferrable, guaranteed background work that must survive process death and device restarts. It uses JobScheduler, AlarmManager, or Firebase JobDispatcher under the hood depending on API level. WorkManager respects Doze mode and battery optimization. It is ideal for uploading logs, syncing data, or processing images:
+                WorkManager is the recommended solution for deferrable, guaranteed background work. It survives app restarts and device reboots by persisting tasks in a Room database. It integrates with battery-saving features (Doze, App Standby) by design and coalesces tasks for efficiency. Use WorkManager for data sync, log uploads, and any task that must complete even if the user closes the app.
 
-                ```kotlin
-                val request = OneTimeWorkRequestBuilder<SyncWorker>()
-                    .setConstraints(Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build())
-                    .build()
-                WorkManager.getInstance(context).enqueue(request)
-                ```
+                ForegroundService is appropriate for user-initiated operations that must run to completion without interruption: music playback, navigation, and active file transfers. The persistent notification signals to the user that the app is consuming resources. Since Android 12, starting foreground services from the background requires the SCHEDULE_EXACT_ALARM permission or use of WorkManager expedited jobs.
 
-                `ForegroundService` is required when work must run immediately and continuously while the user is aware of it. Music playback, navigation, and ongoing file downloads are canonical examples. It cannot be deferred and is not subject to Doze restrictions as long as it is running. However, it requires a visible notification and must not be used for deferrable work.
+                AlarmManager delivers a PendingIntent at an exact or inexact time. It is suitable for calendar reminders and scheduled notifications but is not designed for long-running work. On Doze-mode devices, only setExactAndAllowWhileIdle fires reliably. For recurring background sync, WorkManager PeriodicWorkRequest is preferable.
 
-                Coroutines with `CoroutineScope` tied to a component lifecycle (e.g. `viewModelScope`, `lifecycleScope`) are the right choice for work that should live and die with the UI. They are not suitable for work that must outlive the process. For short-lived network or database calls triggered by user actions, coroutines inside a ViewModel are the simplest and most idiomatic solution.
+                Coroutines with viewModelScope or lifecycleScope are bound to UI lifecycle and should not be used for work that must outlive the screen. Application-scoped coroutines (using a singleton CoroutineScope) can survive orientation changes but not process death. For production workloads needing persistence, always delegate to WorkManager or a ForegroundService.
 
-                The decision matrix: if the work is user-visible and must run now, use ForegroundService. If the work is deferrable and must be guaranteed even after a reboot, use WorkManager. If the work is tied to the UI lifetime and does not need to survive process death, use coroutines in viewModelScope or lifecycleScope.
+                The expert trade-off matrix: short-lived UI work means use coroutines; guaranteed persistent work means use WorkManager; real-time user-visible work means use ForegroundService; exact-time triggers means use AlarmManager with WorkManager fallback; cross-process work means use AIDL or Bound Service.
             """.trimIndent(),
             requirements = listOf(
-                "Identify the correct background mechanism for at least three distinct real-world scenarios",
-                "Explain why WorkManager is not a replacement for ForegroundService for immediate user-visible work",
-                "Describe the effect of Doze mode on each mechanism",
-                "Demonstrate awareness of Android 12 and 14 restrictions on background starts and foreground service types"
-            ),
-            hints = listOf(
-                "Review the official Background Work guide at developer.android.com/guide/background to understand the decision tree",
-                "Consider what happens when the user force-stops the app — WorkManager work is cancelled while ForegroundService is already running"
+                "Identify the correct background mechanism for five given scenarios",
+                "Explain WorkManager constraint system (network, battery, storage)",
+                "Describe Doze mode impact on AlarmManager and WorkManager",
+                "Compare expedited WorkManager jobs versus ForegroundService",
+                "Outline the lifecycle of a PeriodicWorkRequest",
             ),
             validationType = ValidationType.Quiz(
                 questions = listOf(
                     QuizQuestion(
-                        question = "You need to upload a large file to a server. The upload must complete even if the user leaves the app and the device restarts. Which mechanism is most appropriate?",
+                        question = "A music streaming app plays audio indefinitely. Which mechanism is most appropriate?",
                         options = listOf(
-                            "viewModelScope coroutine",
-                            "ForegroundService",
-                            "WorkManager",
-                            "BroadcastReceiver"
+                            "WorkManager OneTimeWorkRequest",
+                            "ForegroundService with mediaPlayback type",
+                            "AlarmManager with ELAPSED_REALTIME_WAKEUP",
+                            "CoroutineScope(SupervisorJob()) launched in Application",
                         ),
-                        correctIndex = 2
+                        correctIndex = 1,
+                        explanation = "Continuous audio playback is user-visible and must not be interrupted. A ForegroundService with foregroundServiceType=\"mediaPlayback\" is the correct choice.",
                     ),
                     QuizQuestion(
-                        question = "Which of the following is NOT subject to Doze mode restrictions while it is actively running?",
+                        question = "Which WorkManager constraint ensures work only runs when battery is not low?",
                         options = listOf(
-                            "WorkManager periodic task",
-                            "AlarmManager inexact alarm",
-                            "ForegroundService",
-                            "Handler postDelayed"
+                            "Constraints.requiresCharging(true)",
+                            "Constraints.requiresBatteryNotLow(true)",
+                            "Constraints.requiresStorageNotLow(true)",
+                            "Constraints.requiresDeviceIdle(true)",
                         ),
-                        correctIndex = 2
+                        correctIndex = 1,
+                        explanation = "requiresBatteryNotLow(true) defers work until the battery level is above the low threshold, preventing work from draining a nearly empty battery.",
                     ),
                     QuizQuestion(
-                        question = "A music player app needs to continue playing audio when the screen is off and the user has swiped away the app. Which solution is correct?",
-                        options = listOf(
-                            "Start a WorkManager task with KEEP conflict policy",
-                            "Launch a coroutine in GlobalScope",
-                            "Start a ForegroundService with foregroundServiceType mediaPlayback",
-                            "Use a BroadcastReceiver with a WakeLock"
-                        ),
-                        correctIndex = 2
+                        question = "During Doze mode, which AlarmManager method still fires alarms reliably?",
+                        options = listOf("setExact()", "setRepeating()", "setExactAndAllowWhileIdle()", "setInexactRepeating()"),
+                        correctIndex = 2,
+                        explanation = "setExactAndAllowWhileIdle() is the only AlarmManager method that can fire during Doze mode, though Android limits its frequency to once per 9 minutes.",
                     ),
                     QuizQuestion(
-                        question = "What constraint does WorkManager support natively that coroutines do not?",
-                        options = listOf(
-                            "Running code on a background thread",
-                            "Retrying work automatically with exponential backoff on failure",
-                            "Updating StateFlow from a background thread",
-                            "Cancelling work when the ViewModel is cleared"
-                        ),
-                        correctIndex = 1
+                        question = "What is the minimum interval for a WorkManager PeriodicWorkRequest?",
+                        options = listOf("1 minute", "5 minutes", "15 minutes", "30 minutes"),
+                        correctIndex = 2,
+                        explanation = "WorkManager enforces a minimum periodic interval of 15 minutes to prevent battery drain from overly frequent background work.",
                     ),
                     QuizQuestion(
-                        question = "Starting from Android 12, which of these background start restrictions was introduced?",
+                        question = "When should you use an expedited WorkManager job over a ForegroundService?",
                         options = listOf(
-                            "Apps can no longer use ForegroundService at all",
-                            "Apps can no longer start activities from the background in most cases",
-                            "WorkManager periodic tasks are limited to once per day",
-                            "Coroutines are automatically cancelled when the app is backgrounded"
+                            "For indefinite operations like music playback",
+                            "For short important tasks (under 3 minutes) that can start from the background on Android 12+",
+                            "For tasks that require GPS location access",
+                            "For tasks that must show a persistent notification",
                         ),
-                        correctIndex = 1
-                    )
-                )
-            )
+                        correctIndex = 1,
+                        explanation = "Expedited jobs handle short but important tasks and can be started from the background on Android 12+. WorkManager manages the foreground service promotion automatically.",
+                    ),
+                ),
+            ),
+            hints = listOf(
+                "Review the Android background processing guide in the official docs",
+                "Consider Doze mode, App Standby buckets, and battery optimization when selecting a strategy",
+            ),
+            relatedTopics = listOf("WorkManager", "ForegroundService", "AlarmManager", "Doze Mode"),
         ),
 
-        // ─────────────────────────────────────────────────────────────────────
-        // 3.2 Coroutines & Flow
-        // ─────────────────────────────────────────────────────────────────────
+        // ── Coroutines & Flow ────────────────────────────────────────────────────
+
         Challenge(
             id = "cat3_coroutines_junior",
             categoryId = "cat3",
             title = "launch, async, withContext",
             difficulty = Difficulty.JUNIOR,
-            theoryContent ="""
-                Kotlin coroutines provide three primary builders for launching asynchronous work. Understanding when to use each is foundational to writing correct concurrent code.
+            theoryContent = """
+                Kotlin coroutines provide three fundamental building blocks: launch, async, and withContext. Understanding when to use each is the foundation of effective coroutine programming.
 
-                `launch` starts a coroutine and returns a `Job`. The caller does not receive a result — it is fire-and-forget. Use it when you want to perform a side effect such as updating a database or writing a log. You can cancel the work by calling `job.cancel()` or by cancelling the parent scope:
+                launch starts a new coroutine and returns a Job. It is fire-and-forget — the caller does not receive a result. Use launch for side-effecting operations like saving to a database, logging, or updating UI state:
 
-                ```kotlin
-                val job = scope.launch {
-                    repository.sync()
+                ```
+                viewModelScope.launch {
+                    repository.saveUser(user)
                 }
-                // later:
-                job.cancel()
                 ```
 
-                `async` starts a coroutine and returns a `Deferred<T>`. You retrieve the result by calling `.await()`, which suspends the calling coroutine until the result is ready. Use `async` when you need a return value, especially to run multiple operations concurrently and combine results:
+                async starts a coroutine that computes a value and returns a Deferred<T>. Call .await() to suspend until the result is ready. Use async when you need to run two independent computations concurrently and combine their results:
 
-                ```kotlin
+                ```
                 val deferredUser = async { repository.getUser(id) }
-                val deferredSettings = async { repository.getSettings() }
+                val deferredPosts = async { repository.getPosts(id) }
                 val user = deferredUser.await()
-                val settings = deferredSettings.await()
+                val posts = deferredPosts.await()
                 ```
 
-                `withContext` does not start a new coroutine — it switches the context (dispatcher) of the current coroutine, suspends until the block completes, and returns the result. It is the idiomatic way to move work to a different thread pool:
+                withContext suspends the current coroutine, runs a block on a different dispatcher, and resumes on the original dispatcher with the result. It is the preferred way to switch contexts without creating a new coroutine:
 
-                ```kotlin
-                suspend fun readFile(): String = withContext(Dispatchers.IO) {
-                    File("data.txt").readText()
+                ```
+                val result = withContext(Dispatchers.IO) {
+                    heavyDatabaseQuery()
                 }
+                updateUi(result) // back on Main
                 ```
 
-                `Dispatchers.Main` runs on the Android main thread and is required for UI updates. `Dispatchers.IO` is optimized for blocking I/O with a thread pool that can expand up to 64 threads. `Dispatchers.Default` is optimized for CPU-intensive work and is limited to the number of CPU cores. For testing, inject a `TestDispatcher` and call `Dispatchers.setMain` so that `Dispatchers.Main` resolves to it:
+                Dispatchers.Main runs on the Android main thread. Dispatchers.IO is optimized for blocking I/O (up to 64 threads). Dispatchers.Default is optimized for CPU-intensive work. Dispatchers.Unconfined should only be used in tests or specialized scenarios.
 
-                ```kotlin
-                @BeforeEach
-                fun setup() {
-                    testDispatcher = UnconfinedTestDispatcher()
-                    Dispatchers.setMain(testDispatcher)
-                }
-                ```
+                A critical rule: never block the main thread. Even a 16ms block causes a dropped frame. Always move blocking work off the main thread with withContext(Dispatchers.IO) or Dispatchers.Default.
             """.trimIndent(),
             requirements = listOf(
-                "Demonstrate launch for a fire-and-forget operation that does not return a value",
-                "Use async/await to execute two suspend functions concurrently and combine their results",
-                "Use withContext(Dispatchers.IO) to wrap a blocking I/O call inside a suspend function",
-                "Write a unit test using runTest with an injected TestDispatcher",
-                "Verify that cancelling the parent scope cancels all child coroutines"
+                "Use launch to perform a fire-and-forget database write",
+                "Use async/await to fetch two resources concurrently",
+                "Use withContext(Dispatchers.IO) for blocking I/O work",
+                "Verify results appear on the main thread",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3CoroutinesJuniorTest",
             ),
             hints = listOf(
-                "When using async for concurrent work, start both Deferred values before calling await on either one — calling await immediately creates sequential execution",
-                "Prefer withContext over launch + channel patterns for simple result-returning suspend functions",
-                "UnconfinedTestDispatcher executes coroutines eagerly in tests; StandardTestDispatcher requires advanceUntilIdle() to run them"
+                "Wrap async blocks inside a coroutineScope to ensure structured concurrency",
+                "withContext returns the value — you can assign it directly to a val",
             ),
-            validationType = ValidationType.UnitTest("Cat3CoroutinesJuniorTest")
+            relatedTopics = listOf("Coroutines", "Dispatchers", "async/await"),
         ),
 
         Challenge(
@@ -402,58 +374,50 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "Flow Operators",
             difficulty = Difficulty.INTERMEDIATE,
-            theoryContent ="""
-                Kotlin `Flow` is a cold asynchronous data stream that emits values sequentially. Unlike channels, a cold flow does not produce values until a collector subscribes. Flow provides a rich set of operators for transforming and combining streams in a declarative style similar to RxJava but integrated with Kotlin's suspend machinery.
+            theoryContent = """
+                Kotlin Flow is a cold, asynchronous stream that emits values sequentially. Unlike channels, a flow does not produce values until it is collected. This lazy nature makes flows composable and safe to pass around without starting work prematurely.
 
-                The `map` operator transforms each emitted value. It accepts a suspend lambda so you can perform async work inside it:
+                The operator library transforms flows before collection. map transforms each emitted value, filter drops values that do not match a predicate, flatMapLatest cancels the previous inner flow when a new value arrives (ideal for search queries), and combine merges two flows by emitting a pair whenever either source emits:
 
-                ```kotlin
-                flow { emit(1); emit(2); emit(3) }
-                    .map { value -> value * 2 }
-                    .collect { println(it) } // 2, 4, 6
                 ```
-
-                The `filter` operator only passes values downstream that match the predicate. The `take(n)` operator completes the flow after collecting `n` items, which is useful for one-shot results from an infinite stream.
-
-                `combine` merges the latest values from two (or more) flows whenever any of them emits. It is ideal for combining UI state:
-
-                ```kotlin
-                combine(nameFlow, ageFlow) { name, age -> "${'$'}name (${'$'}age)" }
-                    .collect { label -> updateUi(label) }
-                ```
-
-                `flatMapLatest` is one of the most important operators in reactive UI development. When the upstream emits a new value, it cancels the previous inner flow and starts a new one. This is perfect for search queries where each new character should cancel the previous network call:
-
-                ```kotlin
-                searchQuery
+                val results = searchQuery
                     .debounce(300)
-                    .flatMapLatest { query -> repository.search(query) }
-                    .collect { results -> showResults(results) }
+                    .distinctUntilChanged()
+                    .flatMapLatest { query ->
+                        repository.search(query)
+                    }
+                    .catch { emit(emptyList()) }
                 ```
 
-                When testing flows, use the Turbine library. Its `test` extension function collects all emissions in order and exposes them via `awaitItem()`, `awaitComplete()`, and `awaitError()`:
+                debounce waits for a quiet period before emitting, preventing API calls on every keystroke. distinctUntilChanged avoids re-querying when the user types and immediately deletes to the same string.
 
-                ```kotlin
-                myFlow.test {
-                    assertEquals(1, awaitItem())
-                    assertEquals(2, awaitItem())
-                    awaitComplete()
-                }
+                Terminal operators collect the flow: collect, toList, first, single, and reduce. In Compose, use collectAsStateWithLifecycle() to safely collect a flow tied to the Composition lifecycle.
+
+                Error handling in flows uses the catch operator, which intercepts upstream exceptions and lets you emit a fallback value or rethrow. Place catch before the terminal operator:
+
                 ```
+                repository.observeData()
+                    .map { it.toDomainModel() }
+                    .catch { e -> emit(DomainModel.Empty) }
+                    .collect { _state.value = it }
+                ```
+
+                onEach is useful for side effects like logging without consuming the flow. retry and retryWhen implement retry policies with exponential backoff for transient network failures.
             """.trimIndent(),
             requirements = listOf(
-                "Apply map and filter operators to transform a Flow of domain objects into UI models",
-                "Use combine to merge two StateFlows representing different pieces of UI state",
-                "Use flatMapLatest to react to a search query flow by cancelling stale network requests",
-                "Apply debounce before flatMapLatest to avoid firing on every keystroke",
-                "Write Flow tests using Turbine's awaitItem and awaitComplete"
+                "Build a search flow using debounce and distinctUntilChanged",
+                "Transform results with map and flatMapLatest",
+                "Handle errors with the catch operator",
+                "Collect the flow in a ViewModel using stateIn",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3CoroutinesIntermediateTest",
             ),
             hints = listOf(
-                "Remember that combine requires both flows to have emitted at least once before producing values — seed your flows with an initial value if necessary",
-                "flatMapConcat and flatMapMerge are alternatives to flatMapLatest; prefer flatMapLatest for user-input scenarios where only the latest result matters",
-                "Use flowOf() or MutableStateFlow for test inputs so you control emissions precisely"
+                "Use Turbine in tests to assert emitted values step by step",
+                "stateIn converts a cold Flow to a hot StateFlow for the UI layer",
             ),
-            validationType = ValidationType.UnitTest("Cat3CoroutinesIntermediateTest")
+            relatedTopics = listOf("Flow", "Operators", "StateFlow", "Turbine"),
         ),
 
         Challenge(
@@ -461,89 +425,90 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "StateFlow vs SharedFlow",
             difficulty = Difficulty.ADVANCED,
-            theoryContent ="""
-                Both `StateFlow` and `SharedFlow` are hot flows — they produce values regardless of whether there are active collectors. This distinguishes them from cold flows, which only run when collected. Understanding the differences is essential for correct ViewModel state management.
+            theoryContent = """
+                StateFlow and SharedFlow are hot flows — they emit values regardless of whether there are active collectors. Both live inside a CoroutineScope and serve different purposes in an Android architecture.
 
-                `StateFlow` is a state-holder that always has a current value and replays it to new collectors. It requires an initial value and uses `equals` comparison to suppress duplicate emissions. It is the standard replacement for `LiveData` in Compose-based apps:
+                StateFlow holds a single current value and replays it to new collectors. It requires an initial value and conflates emissions — if values are emitted faster than they are consumed, intermediate values are dropped. StateFlow is ideal for UI state that always has a meaningful current value:
 
-                ```kotlin
+                ```
                 private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
                 val uiState: StateFlow<UiState> = _uiState.asStateFlow()
                 ```
 
-                `SharedFlow` is more flexible. It does not require an initial value and supports configuring a replay cache (how many past values new collectors receive), extra buffer capacity, and overflow behavior. A `replay = 0` SharedFlow acts like an event bus — new collectors do not receive past events:
+                SharedFlow is more configurable. You choose the replay cache size (how many past values new collectors see), the extraBufferCapacity (how many undelivered values to buffer), and the onBufferOverflow strategy (SUSPEND, DROP_OLDEST, DROP_LATEST). Use SharedFlow for one-shot events like navigation commands or error snackbars that should not replay on recomposition:
 
-                ```kotlin
-                private val _events = MutableSharedFlow<UiEvent>(
-                    replay = 0,
-                    extraBufferCapacity = 1,
-                    onBufferOverflow = BufferOverflow.DROP_OLDEST
-                )
+                ```
+                private val _events = MutableSharedFlow<UiEvent>()
                 val events: SharedFlow<UiEvent> = _events.asSharedFlow()
                 ```
 
-                The key practical rule: use `StateFlow` for UI state (screens, loading indicators, data) and `SharedFlow` for one-time events (navigation events, error messages that should only appear once). A `StateFlow` with `replay = 1` is almost always what you want for UI state.
+                A common pitfall: using StateFlow for one-shot events causes the event to replay when the screen is recreated (e.g., rotation), triggering duplicate navigation. SharedFlow with replay=0 prevents this.
 
-                The `buffer` operator can be applied to any flow to decouple producer and consumer speeds. It creates an internal channel with the specified capacity. When the buffer is full, the behavior is controlled by `onBufferOverflow`: `SUSPEND` (back-pressure), `DROP_OLDEST`, or `DROP_LATEST`.
+                Conversely, using SharedFlow for persistent UI state requires the collector to always be active to receive updates, which is fragile. StateFlow's initial value guarantee makes it safer for state.
+
+                When converting a cold Flow to a hot StateFlow for the UI, use the stateIn extension with SharingStarted.WhileSubscribed(5_000). The 5-second timeout keeps the upstream active briefly after the last subscriber disappears, surviving configuration changes without restarting the upstream pipeline.
             """.trimIndent(),
             requirements = listOf(
-                "Use MutableStateFlow to hold UI state in a ViewModel and expose it as StateFlow",
-                "Use MutableSharedFlow with replay = 0 to model one-time navigation events",
-                "Demonstrate that a new StateFlow collector receives the current value immediately",
-                "Demonstrate that a new SharedFlow collector with replay = 0 does not receive past events",
-                "Write tests using Turbine to verify both behaviors"
-            ),
-            hints = listOf(
-                "Collect SharedFlow events in a separate coroutine and cancel it in teardown to avoid test hangs",
-                "Use .stateIn(scope, SharingStarted.WhileSubscribed(5000), initialValue) to convert a cold flow into StateFlow in a ViewModel",
-                "Avoid emitting navigation events from init — prefer emitting in response to explicit user actions"
+                "Expose UI state as StateFlow with an initial Loading value",
+                "Emit one-shot navigation events via SharedFlow with replay=0",
+                "Convert a repository Flow to StateFlow using stateIn with WhileSubscribed(5000)",
+                "Write a test using Turbine verifying the correct event order",
             ),
             validationType = ValidationType.Combined(
-                unitTestClass = "Cat3CoroutinesAdvancedTest",
-                quiz = listOf(
-                    QuizQuestion(
-                        question = "What happens when a new collector subscribes to a StateFlow?",
-                        options = listOf(
-                            "It receives no values until the next emission",
-                            "It immediately receives the current value",
-                            "It receives all values emitted since the flow was created",
-                            "It throws IllegalStateException if the flow has already emitted"
-                        ),
-                        correctIndex = 1
+                types = listOf(
+                    ValidationType.UnitTest(
+                        testClassName = "Cat3CoroutinesAdvancedTest",
                     ),
-                    QuizQuestion(
-                        question = "You want to send a one-time navigation event from a ViewModel to the UI, ensuring it is not re-delivered on recomposition. Which is the best approach?",
-                        options = listOf(
-                            "MutableStateFlow<NavigationEvent?>",
-                            "MutableSharedFlow<NavigationEvent> with replay = 0",
-                            "LiveData<NavigationEvent>",
-                            "Channel<NavigationEvent> exposed as Flow via receiveAsFlow()"
+                    ValidationType.Quiz(
+                        questions = listOf(
+                            QuizQuestion(
+                                question = "What is the key difference between StateFlow and SharedFlow?",
+                                options = listOf(
+                                    "StateFlow is cold, SharedFlow is hot",
+                                    "StateFlow always holds a current value and replays it; SharedFlow is configurable with no required initial value",
+                                    "StateFlow supports multiple collectors, SharedFlow does not",
+                                    "SharedFlow is only for UI state, StateFlow is for events",
+                                ),
+                                correctIndex = 1,
+                                explanation = "StateFlow requires an initial value and always replays the latest value. SharedFlow has configurable replay, buffer, and overflow, making it flexible for events.",
+                            ),
+                            QuizQuestion(
+                                question = "Why should one-shot UI events (like navigation) use SharedFlow with replay=0 instead of StateFlow?",
+                                options = listOf(
+                                    "StateFlow is not thread-safe",
+                                    "StateFlow replays the last value to new collectors, causing events to fire again on recomposition or rotation",
+                                    "SharedFlow is faster than StateFlow",
+                                    "StateFlow cannot emit null values",
+                                ),
+                                correctIndex = 1,
+                                explanation = "StateFlow replays its current value to every new collector. After a rotation, the ViewModel reattaches and the navigation event fires again. SharedFlow with replay=0 prevents this.",
+                            ),
+                            QuizQuestion(
+                                question = "What does SharingStarted.WhileSubscribed(5_000) do in stateIn?",
+                                options = listOf(
+                                    "It buffers 5000 values before dropping",
+                                    "It keeps the upstream flow active for 5 seconds after the last subscriber disappears",
+                                    "It limits the flow to 5000 subscribers",
+                                    "It delays the first emission by 5 seconds",
+                                ),
+                                correctIndex = 1,
+                                explanation = "WhileSubscribed(5_000) stops the upstream flow 5 seconds after the last collector stops. This survives config changes without restarting the network or database call.",
+                            ),
+                            QuizQuestion(
+                                question = "Which SharedFlow overflow strategy should you use to preserve the latest values and drop the oldest when the buffer is full?",
+                                options = listOf("BufferOverflow.SUSPEND", "BufferOverflow.DROP_LATEST", "BufferOverflow.DROP_OLDEST", "BufferOverflow.THROW"),
+                                correctIndex = 2,
+                                explanation = "DROP_OLDEST discards the oldest buffered value to make room for new ones, preserving the most recent data when the consumer is slow.",
+                            ),
                         ),
-                        correctIndex = 1
                     ),
-                    QuizQuestion(
-                        question = "Which property does StateFlow use to decide whether to emit a new value to existing collectors?",
-                        options = listOf(
-                            "It always emits every update regardless of the value",
-                            "It compares by reference identity (===)",
-                            "It compares using equals() and skips emission if the value is unchanged",
-                            "It checks a custom Comparator supplied at construction"
-                        ),
-                        correctIndex = 2
-                    ),
-                    QuizQuestion(
-                        question = "What does SharingStarted.WhileSubscribed(5000) do when used with stateIn?",
-                        options = listOf(
-                            "Keeps the upstream flow active for 5000 milliseconds after the last subscriber disappears",
-                            "Delays the start of the upstream flow by 5000 milliseconds",
-                            "Limits the flow to a maximum of 5000 emissions",
-                            "Replays the last 5000 items to new subscribers"
-                        ),
-                        correctIndex = 0
-                    )
                 ),
-                checklist = null
-            )
+            ),
+            hints = listOf(
+                "Check replay and extraBufferCapacity when SharedFlow events are missed",
+                "Use viewModelScope.launch to emit into a MutableSharedFlow",
+            ),
+            relatedTopics = listOf("StateFlow", "SharedFlow", "Hot Flows", "stateIn"),
         ),
 
         Challenge(
@@ -551,157 +516,169 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "Structured Concurrency",
             difficulty = Difficulty.EXPERT,
-            theoryContent ="""
-                Structured concurrency is the principle that coroutines form a parent-child hierarchy, and the lifetime of child coroutines is bounded by the lifetime of their parent. When a parent scope is cancelled, all its children are cancelled. When all children complete, the parent completes. This eliminates the class of bugs where background work outlives its logical owner.
+            theoryContent = """
+                Structured concurrency is the principle that coroutines are organized in a parent-child hierarchy where the lifetime of child coroutines is bounded by their parent. A parent coroutine waits for all its children to complete before completing itself. If a child fails, the parent and all sibling coroutines are cancelled.
 
-                Every coroutine builder (`launch`, `async`) inherits the `Job` of the enclosing scope as its parent. Cancellation propagates downward: cancelling a parent cancels all descendants. Failure propagates upward by default: if a child fails with an unhandled exception, it cancels its parent and all siblings. This is sometimes desirable, but not always.
+                This model prevents the common async pitfall of fire-and-forget coroutines that outlive their scope and continue running after their context (a Fragment, ViewModel, or use case) has been destroyed. Every coroutine must belong to a scope, and every scope has a CoroutineContext containing a Job, Dispatcher, ExceptionHandler, and CoroutineName.
 
-                `SupervisorJob` changes failure propagation: a child failure does not cancel the parent or siblings. `supervisorScope` creates a new coroutine scope with a `SupervisorJob` as its parent. Use it when you want to run multiple independent tasks and allow some to fail without disrupting others:
+                SupervisorJob changes the failure propagation: a child failure does NOT cancel the parent or siblings. Use SupervisorJob in scopes where you want individual operations to be independent:
 
-                ```kotlin
-                supervisorScope {
-                    val a = launch { riskyOperation() }
-                    val b = launch { safeOperation() }
-                    // if a fails, b continues
+                ```
+                val supervisorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                supervisorScope.launch { riskyOperation() }
+                ```
+
+                coroutineScope and supervisorScope are scope functions for local structured concurrency inside a suspend function. coroutineScope propagates child failures upward; supervisorScope does not:
+
+                ```
+                suspend fun fetchAll(): Results = coroutineScope {
+                    val a = async { fetchA() }
+                    val b = async { fetchB() }
+                    Results(a.await(), b.await())
                 }
                 ```
 
-                Exception handling in coroutines has two distinct mechanisms. For `launch`, install a `CoroutineExceptionHandler` on the scope or the builder. For `async`, exceptions are stored in the `Deferred` and re-thrown when `.await()` is called — wrap the await in try/catch:
+                CancellationException is special — it propagates cancellation but is not rethrown to the parent as an error. Never catch CancellationException without rethrowing it, or you will break cancellation:
 
-                ```kotlin
-                val handler = CoroutineExceptionHandler { _, throwable ->
-                    log.error("Unhandled exception", throwable)
-                }
-                scope.launch(handler) {
-                    // exceptions handled by handler
-                }
-
-                // For async:
-                val result = runCatching { deferred.await() }
                 ```
-
-                `CancellationException` is special: it is never propagated to parent or `CoroutineExceptionHandler`. Rethrowing it is required when you catch `Exception` inside a coroutine, otherwise cancellation will not work correctly:
-
-                ```kotlin
                 try {
-                    suspendingOperation()
-                } catch (e: CancellationException) {
-                    throw e // always rethrow
-                } catch (e: IOException) {
+                    suspendOperation()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     handleError(e)
                 }
                 ```
+
+                CoroutineExceptionHandler is a last-resort handler for unhandled exceptions in root coroutines (launched directly in a scope, not inside coroutineScope). It does not prevent the exception from cancelling the parent; it only handles uncaught exceptions after the cancellation propagates.
             """.trimIndent(),
             requirements = listOf(
-                "Demonstrate how cancellation propagates from a parent scope to child coroutines",
-                "Use SupervisorJob or supervisorScope to prevent one failing child from cancelling its siblings",
-                "Install a CoroutineExceptionHandler to catch unhandled exceptions from launch",
-                "Handle exceptions from async by wrapping await in try/catch or runCatching",
-                "Always rethrow CancellationException when catching Exception inside a coroutine"
-            ),
-            hints = listOf(
-                "Use a TestScope with a SupervisorJob in tests that launch multiple coroutines so that one test failure does not cancel others",
-                "If a CoroutineExceptionHandler installed on a child launch does not seem to fire, remember it only works on root coroutines — install it on the scope instead",
-                "Use ensureActive() at the start of long loops inside coroutines to check for cancellation cooperatively"
+                "Demonstrate how coroutineScope cancels all children when one fails",
+                "Use SupervisorJob to isolate failures between independent operations",
+                "Install a CoroutineExceptionHandler on a root coroutine scope",
+                "Show correct CancellationException re-throw behavior",
+                "Write a test verifying cancellation propagation with Job.cancel()",
             ),
             validationType = ValidationType.Combined(
-                unitTestClass = "Cat3CoroutinesExpertTest",
-                quiz = listOf(
-                    QuizQuestion(
-                        question = "A child coroutine launched with launch throws an unhandled RuntimeException. With a regular Job parent, what happens to sibling coroutines?",
-                        options = listOf(
-                            "They continue running unaffected",
-                            "They are cancelled because the parent is also cancelled",
-                            "They receive the exception and decide individually whether to continue",
-                            "They pause until the failed coroutine is restarted"
-                        ),
-                        correctIndex = 1
+                types = listOf(
+                    ValidationType.UnitTest(
+                        testClassName = "Cat3CoroutinesExpertTest",
                     ),
-                    QuizQuestion(
-                        question = "Which of the following correctly handles exceptions from an async block?",
-                        options = listOf(
-                            "Installing a CoroutineExceptionHandler on the async builder",
-                            "Wrapping the deferred.await() call in a try/catch block",
-                            "Using launch instead of async to automatically suppress exceptions",
-                            "Calling deferred.getCompleted() instead of deferred.await()"
+                    ValidationType.Quiz(
+                        questions = listOf(
+                            QuizQuestion(
+                                question = "What happens when a child coroutine throws an exception inside coroutineScope?",
+                                options = listOf(
+                                    "Only the failed child is cancelled; siblings continue",
+                                    "The exception is silently swallowed",
+                                    "The scope cancels all sibling coroutines and propagates the exception to the parent",
+                                    "The CoroutineExceptionHandler intercepts it before siblings are affected",
+                                ),
+                                correctIndex = 2,
+                                explanation = "coroutineScope uses a regular Job, so any child failure cancels all siblings and propagates the exception upward. Use supervisorScope to isolate failures.",
+                            ),
+                            QuizQuestion(
+                                question = "Why must you never silently swallow CancellationException in a catch block?",
+                                options = listOf(
+                                    "It causes a memory leak",
+                                    "It prevents the coroutine from completing normally",
+                                    "It breaks cooperative cancellation — the coroutine continues running even after its scope is cancelled",
+                                    "It causes an ANR on the main thread",
+                                ),
+                                correctIndex = 2,
+                                explanation = "Swallowing CancellationException prevents the coroutine from honoring cancellation requests. The coroutine continues running past its intended lifetime, wasting resources.",
+                            ),
+                            QuizQuestion(
+                                question = "Where does CoroutineExceptionHandler take effect?",
+                                options = listOf(
+                                    "In any coroutine that has the handler in its context",
+                                    "Only in root coroutines launched directly in a scope (not inside coroutineScope or supervisorScope)",
+                                    "In async blocks but not launch blocks",
+                                    "Only in Dispatchers.IO coroutines",
+                                ),
+                                correctIndex = 1,
+                                explanation = "CoroutineExceptionHandler only handles exceptions in root coroutines. Coroutines launched inside coroutineScope propagate exceptions to the parent instead of the handler.",
+                            ),
+                            QuizQuestion(
+                                question = "What is the difference between Job and SupervisorJob?",
+                                options = listOf(
+                                    "SupervisorJob is faster because it skips exception propagation",
+                                    "With a regular Job, a failed child cancels the parent and siblings; with SupervisorJob, children fail independently",
+                                    "SupervisorJob auto-restarts failed children",
+                                    "Job is for IO work; SupervisorJob is for CPU work",
+                                ),
+                                correctIndex = 1,
+                                explanation = "SupervisorJob modifies failure semantics: child failures do not propagate to the parent or cancel sibling coroutines, enabling independent error handling per child.",
+                            ),
                         ),
-                        correctIndex = 1
                     ),
-                    QuizQuestion(
-                        question = "Why must CancellationException be rethrown when caught inside a coroutine?",
-                        options = listOf(
-                            "Because it extends Error and must propagate to the JVM",
-                            "Because swallowing it prevents the coroutine from being cancelled cooperatively",
-                            "Because it causes a memory leak if not rethrown",
-                            "Because the coroutine dispatcher cannot resume after a CancellationException"
-                        ),
-                        correctIndex = 1
-                    ),
-                    QuizQuestion(
-                        question = "What is the difference between coroutineScope and supervisorScope?",
-                        options = listOf(
-                            "coroutineScope uses Dispatchers.Default; supervisorScope uses Dispatchers.IO",
-                            "In coroutineScope, a child failure cancels all siblings; in supervisorScope it does not",
-                            "supervisorScope automatically retries failed children",
-                            "coroutineScope is for CPU work; supervisorScope is for I/O work"
-                        ),
-                        correctIndex = 1
-                    )
                 ),
-                checklist = null
-            )
+            ),
+            hints = listOf(
+                "Use TestCoroutineScheduler and runTest from kotlinx-coroutines-test for unit tests",
+                "Job.children lets you iterate active child coroutines in tests",
+            ),
+            relatedTopics = listOf("Structured Concurrency", "SupervisorJob", "CoroutineExceptionHandler", "CancellationException"),
         ),
 
-        // ─────────────────────────────────────────────────────────────────────
-        // 3.3 JSON Serialization
-        // ─────────────────────────────────────────────────────────────────────
+        // ── JSON & Serialization ─────────────────────────────────────────────────
+
         Challenge(
             id = "cat3_json_junior",
             categoryId = "cat3",
             title = "kotlinx.serialization Basics",
             difficulty = Difficulty.JUNIOR,
-            theoryContent ="""
-                `kotlinx.serialization` is the official Kotlin serialization library maintained by JetBrains. Unlike reflection-based libraries (Gson), it uses a Kotlin compiler plugin to generate serialization code at compile time, resulting in zero-reflection overhead and full support for Kotlin-specific constructs like data classes, sealed classes, and default parameter values.
+            theoryContent = """
+                kotlinx.serialization is the Kotlin-first serialization library maintained by JetBrains. Unlike Gson and Moshi, it uses a Kotlin compiler plugin to generate serializers at compile time rather than at runtime via reflection, making it faster, null-safe, and compatible with Kotlin Multiplatform.
 
-                To serialize a class, annotate it with `@Serializable`. The compiler plugin generates a `KSerializer` for it automatically. By default, property names are used as JSON keys. You can override a key name with `@SerialName`:
+                To use it, apply the plugin and add the runtime dependency:
 
-                ```kotlin
+                ```
+                plugins {
+                    kotlin("plugin.serialization") version "1.9.0"
+                }
+                dependencies {
+                    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
+                }
+                ```
+
+                Annotate your data classes with @Serializable and the library generates everything:
+
+                ```
                 @Serializable
                 data class User(
                     val id: Int,
-                    @SerialName("full_name") val name: String,
-                    val email: String
+                    val name: String,
+                    @SerialName("email_address") val email: String,
+                    val role: String = "guest",
                 )
                 ```
 
-                To encode to JSON string use `Json.encodeToString(value)`. To decode from JSON string use `Json.decodeFromString<T>(string)`. The `Json` object is configurable — common options are `ignoreUnknownKeys` (useful when the server adds new fields), `isLenient` (accepts malformed JSON like unquoted strings), and `prettyPrint`:
+                The @SerialName annotation maps the Kotlin field name to a different JSON key. Fields with default values are optional in deserialization. Use val for all fields — mutable classes are not required.
 
-                ```kotlin
-                val json = Json {
-                    ignoreUnknownKeys = true
-                    prettyPrint = false
-                    isLenient = false
-                }
+                Serialize and deserialize using the Json object:
 
-                val user = json.decodeFromString<User>("{\"id\":1,\"full_name\":\"Caio\",\"email\":\"c@test.com\"}")
-                val encoded = json.encodeToString(user)
+                ```
+                val json = Json { ignoreUnknownKeys = true }
+                val jsonString = json.encodeToString(user)
+                val parsed = json.decodeFromString<User>(jsonString)
                 ```
 
-                For nullable and optional fields, `kotlinx.serialization` respects Kotlin's null-safety. A property with a default value is optional in the JSON input — the default is used if the key is absent. To use the library with Retrofit, add the `retrofit2-kotlinx-serialization-converter` artifact and configure the `Converter.Factory`.
+                Configure the Json instance with ignoreUnknownKeys = true for forward-compatible APIs, prettyPrint = true for debugging, and isLenient = true to accept unquoted strings. Create a single Json instance and reuse it — construction is not free.
             """.trimIndent(),
             requirements = listOf(
-                "Annotate a data class with @Serializable and use @SerialName for at least one property",
-                "Configure a Json instance with ignoreUnknownKeys = true",
-                "Encode an object to a JSON string using Json.encodeToString",
-                "Decode a JSON string to an object using Json.decodeFromString",
-                "Write unit tests that verify round-trip serialization and @SerialName mapping"
+                "Create a @Serializable data class with @SerialName annotations",
+                "Serialize an instance to a JSON string",
+                "Deserialize a JSON string back to the data class",
+                "Configure the Json instance with ignoreUnknownKeys = true",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3JsonJuniorTest",
             ),
             hints = listOf(
-                "Add the kotlinx-serialization-json artifact and apply the kotlin-plugin-serialization Gradle plugin — both are required",
-                "Use @EncodeDefault(ALWAYS) to force serialization of properties with default values that would otherwise be omitted",
-                "For polymorphic serialization (sealed classes), configure Json { serializersModule = ... } with a SerializersModule block"
+                "Add the kotlin serialization plugin in the module's build.gradle.kts",
+                "Use @SerialName to map snake_case JSON keys to camelCase Kotlin fields",
             ),
-            validationType = ValidationType.UnitTest("Cat3JsonJuniorTest")
+            relatedTopics = listOf("kotlinx.serialization", "JSON", "Data Classes"),
         ),
 
         Challenge(
@@ -709,102 +686,103 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "Moshi Custom Adapters",
             difficulty = Difficulty.INTERMEDIATE,
-            theoryContent ="""
-                Moshi is a modern JSON library for Android and Java developed by Square. It strikes a balance between the zero-configuration convenience of Gson and the compile-time safety of kotlinx.serialization. For Kotlin data classes, Moshi recommends using the `moshi-kotlin-codegen` annotation processor, which generates `JsonAdapter` implementations at compile time without reflection.
+            theoryContent = """
+                Moshi is a modern JSON library for Android and Java developed by Square. It uses reflection or code generation (via moshi-kotlin-codegen) for serialization. While kotlinx.serialization is preferred for new KMP projects, Moshi remains widely used in Android codebases that predate KMP adoption.
 
-                Annotate your class with `@JsonClass(generateAdapter = true)`. Property names map to JSON keys by default. Use `@Json(name = "...")` to override a key:
+                Custom JsonAdapters allow you to control how specific types serialize and deserialize. This is essential for types that do not map cleanly to JSON: sealed classes, enums with custom values, dates, and multi-format union types.
 
-                ```kotlin
-                @JsonClass(generateAdapter = true)
-                data class Product(
-                    val id: Int,
-                    @Json(name = "product_name") val name: String,
-                    val price: Double
-                )
+                A JsonAdapter is a pair of methods: fromJson reads from a JsonReader and toJson writes to a JsonWriter:
+
                 ```
+                class DateAdapter : JsonAdapter<Date>() {
+                    private val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
-                When a type requires custom serialization logic (e.g. mapping a string to an enum, or handling a legacy date format), you write a custom `JsonAdapter`:
-
-                ```kotlin
-                class DateAdapter {
                     @FromJson
-                    fun fromJson(dateString: String): Date =
-                        SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateString)!!
+                    override fun fromJson(reader: JsonReader): Date? {
+                        return if (reader.peek() == JsonReader.Token.NULL) {
+                            reader.nextNull()
+                        } else {
+                            formatter.parse(reader.nextString())
+                        }
+                    }
 
                     @ToJson
-                    fun toJson(date: Date): String =
-                        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
+                    override fun toJson(writer: JsonWriter, value: Date?) {
+                        if (value == null) writer.nullValue()
+                        else writer.value(formatter.format(value))
+                    }
                 }
                 ```
 
-                Register the adapter when building the `Moshi` instance:
+                Register adapters when building the Moshi instance:
 
-                ```kotlin
+                ```
                 val moshi = Moshi.Builder()
                     .add(DateAdapter())
-                    .addLast(KotlinJsonAdapterFactory()) // fallback for non-codegen classes
+                    .add(KotlinJsonAdapterFactory())
                     .build()
                 ```
 
-                Unlike Gson, Moshi is strict by default: it throws `JsonDataException` for missing required fields and unknown keys (unless you use `lenient()` on the `JsonReader`). This strictness is a feature — it surfaces contract violations early rather than silently producing null fields.
+                For sealed classes, use the moshi-sealed library from the Slack/Square ecosystem, which adds a @JsonClass annotation to dispatch based on a discriminator field. PolymorphicJsonAdapterFactory handles simple polymorphism without external libraries. Register it with the base type, the discriminator field name, and subtypes.
             """.trimIndent(),
             requirements = listOf(
-                "Annotate a data class with @JsonClass(generateAdapter = true) and use @Json(name) for custom key names",
-                "Write a custom JsonAdapter for a type that cannot be handled automatically (e.g., a date string or a sealed class)",
-                "Register the custom adapter in a Moshi.Builder",
-                "Demonstrate that Moshi throws JsonDataException for missing required fields",
-                "Write unit tests that verify custom adapter encoding and decoding"
+                "Write a custom JsonAdapter for a LocalDate field",
+                "Register the adapter with Moshi.Builder",
+                "Handle null values in both fromJson and toJson",
+                "Test the adapter with a round-trip serialize/deserialize",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3JsonIntermediateTest",
             ),
             hints = listOf(
-                "Add both moshi and moshi-kotlin-codegen dependencies — the codegen artifact is a kapt/ksp processor, not a runtime dependency",
-                "KotlinJsonAdapterFactory uses reflection and should be addLast as a fallback only — prefer codegen for performance",
-                "Test adapters directly by calling moshi.adapter(YourClass::class.java).fromJson(jsonString)"
+                "Always check reader.peek() for NULL before calling nextString() to avoid JsonDataException",
+                "Add KotlinJsonAdapterFactory last in the builder chain to handle Kotlin defaults",
             ),
-            validationType = ValidationType.UnitTest("Cat3JsonIntermediateTest")
+            relatedTopics = listOf("Moshi", "JSON Adapters", "Serialization"),
         ),
 
         Challenge(
             id = "cat3_json_advanced",
             categoryId = "cat3",
-            title = "Library Migration: Gson to Moshi",
+            title = "Library Migration",
             difficulty = Difficulty.ADVANCED,
-            theoryContent ="""
-                Migrating a serialization library in a production Android app is a common maintenance task that must be done carefully to avoid runtime crashes from subtle behavioral differences. Gson and Moshi have different defaults and different ways of handling edge cases.
+            theoryContent = """
+                Migrating from Gson to kotlinx.serialization or Moshi in a large codebase is a common task as projects modernize. Each library has behavioral differences that can silently change app behavior if not handled carefully during migration.
 
-                Key behavioral differences to account for during migration:
+                Gson differences: Gson uses reflection by default and does not require annotations. It serializes null fields by default. It uses Java type tokens for generics. Non-null Kotlin properties can receive null values from JSON without throwing, breaking null safety.
 
-                1. **Null safety**: Gson silently sets missing fields to null even if the Kotlin property is non-nullable. Moshi with codegen enforces non-nullability and throws `JsonDataException` for missing required fields. Audit all data classes for properties that may arrive as null from the server.
+                kotlinx.serialization differences: The compiler plugin enforces null safety — a non-null field without a JSON key throws SerializationException. Fields with default values are optional. The library is KMP-compatible. Gson-specific patterns like @SerializedName become @SerialName, and GsonBuilder configuration becomes the Json DSL.
 
-                2. **Default values**: Gson ignores Kotlin default parameter values — if a field is missing in JSON, the property gets the JVM default (null, 0, false), not the Kotlin default. Moshi codegen respects Kotlin default values correctly.
+                Migration strategy: identify all Gson usages with grep searching for @SerializedName, Gson(), GsonBuilder, fromJson, toJson. Add the kotlinx.serialization plugin and dependency. Annotate models incrementally — start with leaf models (no nested custom types). Replace Gson instances with Json instances in repositories and network adapters. Run the full test suite after each batch of model migrations. Handle edge cases: anonymous classes, TypeToken generics, custom TypeAdapters.
 
-                3. **`transient` keyword**: In Gson, annotate fields with `@Transient` or `transient` (Java keyword) to exclude them. In Moshi codegen, use `@Transient` from the Kotlin standard library or simply do not annotate — all non-annotated properties are serialized.
+                Retrofit converters must also change from GsonConverterFactory to a kotlinx.serialization converter:
 
-                4. **Custom serialization**: Gson uses `TypeAdapter<T>` and `JsonDeserializer<T>`. In Moshi, replace these with `@FromJson`/`@ToJson` annotated methods in a plain class (no interface required).
-
-                A safe migration strategy is to run both libraries in parallel during a transition period, using Moshi for new code and Gson for existing code, then removing Gson once all usages are migrated. Always run the full test suite after migrating each model class.
-
-                ```kotlin
-                // Before (Gson)
-                val user = Gson().fromJson(json, User::class.java)
-
-                // After (Moshi)
-                val adapter = moshi.adapter(User::class.java)
-                val user = adapter.fromJson(json)
                 ```
+                // Before
+                Retrofit.Builder().addConverterFactory(GsonConverterFactory.create())
+                // After
+                Retrofit.Builder().addConverterFactory(
+                    Json { ignoreUnknownKeys = true }
+                        .asConverterFactory("application/json".toMediaType())
+                )
+                ```
+
+                Common pitfalls: Gson silently ignores unknown keys but kotlinx.serialization throws by default — set ignoreUnknownKeys = true. Gson handles unquoted values leniently — kotlinx.serialization does not unless isLenient = true.
             """.trimIndent(),
             requirements = listOf(
-                "Identify at least three behavioral differences between Gson and Moshi that could cause runtime issues during migration",
-                "Migrate a data class annotated for Gson to Moshi with @JsonClass(generateAdapter = true)",
-                "Replace a Gson TypeAdapter with an equivalent Moshi @FromJson/@ToJson adapter",
-                "Ensure that Kotlin default values are preserved correctly after migration",
-                "Write unit tests that verify the migrated models produce identical results for the same JSON input"
+                "Migrate a Gson-annotated model class to kotlinx.serialization",
+                "Replace the Retrofit GsonConverterFactory with a kotlinx.serialization converter",
+                "Ensure ignoreUnknownKeys is set to maintain forward compatibility",
+                "Update unit tests to use the new serialization library",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3JsonAdvancedTest",
             ),
             hints = listOf(
-                "Use the kotlin-reflect artifact with Moshi's KotlinJsonAdapterFactory as a temporary crutch during migration before adding codegen to each class",
-                "Watch for Long vs Int mismatches — Gson automatically widens JSON numbers while Moshi is strict about numeric types",
-                "Run grep across the codebase for GsonBuilder, fromJson, and toJson to find all migration sites before starting"
+                "Use kotlinx-serialization-json-okio for streaming serialization with OkHttp",
+                "Check for Gson TypeToken usages and replace with reified inline type parameters",
             ),
-            validationType = ValidationType.UnitTest("Cat3JsonAdvancedTest")
+            relatedTopics = listOf("Gson", "kotlinx.serialization", "Migration", "Retrofit"),
         ),
 
         Challenge(
@@ -812,152 +790,176 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "Serialization Performance",
             difficulty = Difficulty.EXPERT,
-            theoryContent ="""
-                JSON serialization performance matters in latency-sensitive code paths such as parsing large API responses on the main thread, processing batches of records, or deserializing data in tight loops. The choice of library and configuration can have a measurable impact.
+            theoryContent = """
+                Serialization performance matters in high-throughput scenarios: paginated lists, WebSocket message streams, and offline-first sync engines. At scale, the choice of library, configuration, and parsing strategy significantly impacts frame rate and battery consumption.
 
-                **Reflection vs. codegen**: Gson relies entirely on Java reflection. Moshi with `KotlinJsonAdapterFactory` also uses reflection. Both libraries incur reflection cost on the first parse of each type (adapter creation), after which adapters are cached. Moshi with `moshi-kotlin-codegen` and `kotlinx.serialization` generate adapter code at compile time, eliminating reflection entirely for serialization.
+                Benchmark findings across libraries (approximate, measured on Pixel 6): Gson is the slowest due to reflection with no null safety. Moshi with KotlinJsonAdapterFactory is moderate and reflection-based. Moshi with codegen is faster using compile-time adapters. kotlinx.serialization is fastest for most models and KMP-compatible. Manual JsonReader and JsonWriter usage is the fastest possible but brittle.
 
-                **Benchmark methodology**: Use `androidx.benchmark:benchmark-junit4` or `benchmark-macro` for accurate measurement. Microbenchmarks must use `BenchmarkRule` to avoid JIT warm-up skewing results. Always benchmark realistic payloads — parsing a 10-field object looks different from parsing a 10,000-element array.
+                Streaming vs. DOM parsing: Gson's JsonReader and Moshi's JsonReader parse token by token without loading the entire document into memory. This matters for responses larger than a few MB. kotlinx.serialization uses a buffered approach internally but handles most real-world payloads well.
 
-                ```kotlin
-                @get:Rule
-                val benchmarkRule = BenchmarkRule()
+                For large list payloads, avoid decoding the entire response into a List<T>. Instead, stream individual objects using Moshi's JsonAdapter.fromJson(BufferedSource) with OkHttp's response body:
 
-                @Test
-                fun parseUserList() {
-                    val json = loadJsonFixture("users.json")
-                    benchmarkRule.measureRepeated {
-                        moshi.adapter<List<User>>().fromJson(json)
+                ```
+                val adapter = moshi.adapter(Item::class.java)
+                response.body()?.source()?.use { source ->
+                    val reader = JsonReader.of(source)
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        val item = adapter.fromJson(reader)
+                        channel.send(item)
                     }
+                    reader.endArray()
                 }
                 ```
 
-                **Practical guidance**: For most Android apps, serialization performance is not a bottleneck. Prefer the library that offers the best developer experience and correctness guarantees. Optimize only after profiling shows serialization is actually expensive. When it is, switching from Gson-reflection to kotlinx.serialization or Moshi-codegen is the most effective change.
+                Caching serializers: both kotlinx.serialization and Moshi have per-type adapter lookup overhead. Cache Moshi's JsonAdapter and kotlinx.serialization's KSerializer at the class level rather than requesting them on every call.
 
-                **Streaming vs. in-memory**: For very large payloads, consider streaming parsers (`JsonReader` in Moshi, `JsonDecoder` in kotlinx.serialization) that process the JSON token by token without building a full in-memory representation first.
+                Profiling: use Android Studio's CPU profiler with the System Trace method to identify serialization hot spots. Look for time spent in fromJson, encodeToString, or reflection calls. Even 5ms of serialization on the main thread causes jank at 60fps.
             """.trimIndent(),
             requirements = listOf(
-                "Explain the performance difference between reflection-based and codegen-based serialization",
-                "Set up a microbenchmark using BenchmarkRule to compare at least two serialization libraries",
-                "Identify when streaming parsing is preferable to in-memory parsing",
-                "Profile a realistic JSON payload (at least 100 records) and interpret the results"
-            ),
-            hints = listOf(
-                "Run benchmarks on a physical device, not an emulator — JIT behavior and memory pressure differ significantly",
-                "Warm up the benchmark by calling the serialization code at least once before measuring to fill the adapter cache",
-                "Consider payload size as a variable — a library may be faster for small objects but slower for large arrays due to different allocation strategies"
+                "Benchmark Gson vs kotlinx.serialization for a 1000-item list",
+                "Implement streaming JSON parsing for a large response body",
+                "Cache JsonAdapter instances at the class level",
+                "Profile serialization time and document results",
             ),
             validationType = ValidationType.Combined(
-                quiz = listOf(
-                    QuizQuestion(
-                        question = "Why does kotlinx.serialization generally outperform Gson for repeated deserialization of the same type?",
-                        options = listOf(
-                            "It uses a faster JSON tokenizer written in C",
-                            "It generates serializer code at compile time, avoiding runtime reflection",
-                            "It caches parsed strings in a global LRU cache",
-                            "It skips null-safety checks for better throughput"
+                types = listOf(
+                    ValidationType.Quiz(
+                        questions = listOf(
+                            QuizQuestion(
+                                question = "Why is Gson generally slower than Moshi with codegen for serialization?",
+                                options = listOf(
+                                    "Gson does not support Kotlin data classes",
+                                    "Gson uses runtime reflection to discover fields, while Moshi codegen generates adapters at compile time",
+                                    "Gson always performs DOM parsing, never streaming",
+                                    "Moshi uses hardware acceleration for JSON parsing",
+                                ),
+                                correctIndex = 1,
+                                explanation = "Gson discovers fields via reflection at runtime on every deserialization, incurring JVM reflection overhead. Moshi codegen produces concrete adapter classes at compile time, eliminating that cost.",
+                            ),
+                            QuizQuestion(
+                                question = "What is the primary advantage of streaming JSON parsing over full DOM parsing?",
+                                options = listOf(
+                                    "Streaming is always faster for small payloads",
+                                    "Streaming avoids loading the entire document into memory, enabling processing of arbitrarily large responses",
+                                    "Streaming supports more JSON features than DOM parsing",
+                                    "Streaming works only with Moshi, not kotlinx.serialization",
+                                ),
+                                correctIndex = 1,
+                                explanation = "Streaming parsers (JsonReader) process one token at a time without building an in-memory tree, making them suitable for large datasets where memory is constrained.",
+                            ),
+                            QuizQuestion(
+                                question = "Where should you cache Moshi JsonAdapter instances for best performance?",
+                                options = listOf(
+                                    "Inside each function call that needs serialization",
+                                    "In a companion object or class-level property, created once",
+                                    "In Application.onCreate to pre-warm the cache",
+                                    "In a lazy delegate on the ViewModel",
+                                ),
+                                correctIndex = 1,
+                                explanation = "JsonAdapter lookup involves type matching inside the Moshi registry. Caching the adapter at the class level ensures the lookup happens only once, eliminating per-call overhead.",
+                            ),
+                            QuizQuestion(
+                                question = "Which Android Studio tool is best suited for identifying serialization performance hot spots?",
+                                options = listOf("Layout Inspector", "Memory Profiler", "CPU Profiler with System Trace", "Network Inspector"),
+                                correctIndex = 2,
+                                explanation = "The CPU Profiler with System Trace mode shows method-level timing, making it possible to identify serialization calls that block the main thread or consume excessive CPU time.",
+                            ),
                         ),
-                        correctIndex = 1
                     ),
-                    QuizQuestion(
-                        question = "Which benchmarking approach produces the most reliable results for Android serialization performance?",
-                        options = listOf(
-                            "Measuring System.currentTimeMillis() before and after parsing in a debug build",
-                            "Using BenchmarkRule from the androidx.benchmark library on a physical device",
-                            "Counting the number of GC events during parsing in Android Studio Memory Profiler",
-                            "Running the benchmark in a unit test with JUnit's @Timeout annotation"
+                    ValidationType.Checklist(
+                        items = listOf(
+                            ChecklistItem(
+                                description = "JsonAdapter or KSerializer is cached at the class level, not recreated per call",
+                                hint = "Declare the adapter as a companion object val or top-level val to ensure it is created only once",
+                            ),
+                            ChecklistItem(
+                                description = "Large list responses are parsed with streaming (JsonReader) rather than full deserialization",
+                                hint = "Use JsonReader.beginArray() / hasNext() / endArray() to process items one by one without building the full list in memory",
+                            ),
+                            ChecklistItem(
+                                description = "Serialization benchmarks are run off the main thread and results are documented",
+                                hint = "Use Jetpack Microbenchmark or a simple System.nanoTime() loop to measure throughput of 1000 items",
+                            ),
                         ),
-                        correctIndex = 1
                     ),
-                    QuizQuestion(
-                        question = "When is streaming JSON parsing preferable to full in-memory deserialization?",
-                        options = listOf(
-                            "When the JSON payload is smaller than 1 KB",
-                            "When you need random access to any field in the JSON document",
-                            "When the JSON payload is very large and you want to process records without holding the entire document in memory",
-                            "When the JSON contains nested objects more than three levels deep"
-                        ),
-                        correctIndex = 2
-                    ),
-                    QuizQuestion(
-                        question = "A reflection-based adapter has high first-parse latency but fast subsequent parses. What is the cause of the fast subsequent parses?",
-                        options = listOf(
-                            "The JVM compiles the reflection calls to native code after the first use",
-                            "Adapters are cached after creation so reflection only occurs once per type",
-                            "The JSON is cached in memory so the string is not re-parsed",
-                            "The runtime switches to codegen mode after detecting repeated calls"
-                        ),
-                        correctIndex = 1
-                    )
                 ),
-                checklist = listOf(
-                    ChecklistItem("Benchmark project configured with com.android.library and androidx.benchmark plugin"),
-                    ChecklistItem("At least two serialization libraries compared with identical JSON payloads"),
-                    ChecklistItem("Benchmarks run on a physical device with clock locking enabled")
-                ),
-                unitTestClass = null
-            )
+            ),
+            hints = listOf(
+                "Use the Jetpack Microbenchmark library for reliable performance measurements",
+                "Avoid calling Moshi.adapter() repeatedly — each call traverses the adapter chain",
+            ),
+            relatedTopics = listOf("Performance", "JSON Parsing", "Streaming", "Benchmarking"),
         ),
 
-        // ─────────────────────────────────────────────────────────────────────
-        // 3.4 Networking
-        // ─────────────────────────────────────────────────────────────────────
+        // ── Networking ───────────────────────────────────────────────────────────
+
         Challenge(
             id = "cat3_network_junior",
             categoryId = "cat3",
             title = "Retrofit with Coroutines",
             difficulty = Difficulty.JUNIOR,
-            theoryContent ="""
-                Retrofit is the de facto HTTP client library for Android. It turns your HTTP API into a Kotlin interface with annotated functions. Combined with coroutines support via `suspend` functions, it provides a clean, type-safe way to make network calls without callbacks.
+            theoryContent = """
+                Retrofit is the de facto HTTP client library for Android. It turns HTTP API declarations into Kotlin interfaces, hiding the boilerplate of URL building, request serialization, and response parsing. Combined with coroutines, it provides clean, sequential-looking async network code.
 
-                Define your API interface with `@GET`, `@POST`, `@PUT`, `@DELETE` annotations. Mark each function as `suspend` so Retrofit executes it asynchronously and returns the result when the coroutine is resumed:
+                Define your API as a Kotlin interface using Retrofit annotations:
 
-                ```kotlin
+                ```
                 interface UserApi {
                     @GET("users/{id}")
-                    suspend fun getUser(@Path("id") userId: Int): User
+                    suspend fun getUser(@Path("id") userId: Int): UserDto
 
                     @POST("users")
-                    suspend fun createUser(@Body user: CreateUserRequest): User
+                    suspend fun createUser(@Body request: CreateUserRequest): UserDto
+
+                    @GET("users")
+                    suspend fun listUsers(@Query("page") page: Int): List<UserDto>
                 }
                 ```
 
-                Build the `Retrofit` instance with a base URL, a `Converter.Factory` (e.g. `GsonConverterFactory`, `MoshiConverterFactory`, or the kotlinx.serialization converter), and an `OkHttpClient`:
+                Build a Retrofit instance once (singleton via Hilt) and create the API interface:
 
-                ```kotlin
+                ```
                 val retrofit = Retrofit.Builder()
                     .baseUrl("https://api.example.com/")
+                    .addConverterFactory(
+                        Json { ignoreUnknownKeys = true }
+                            .asConverterFactory("application/json".toMediaType())
+                    )
                     .client(okHttpClient)
-                    .addConverterFactory(MoshiConverterFactory.create(moshi))
                     .build()
 
-                val api: UserApi = retrofit.create(UserApi::class.java)
+                val userApi: UserApi = retrofit.create(UserApi::class.java)
                 ```
 
-                For testing, use `MockWebServer` from OkHttp. It runs a real HTTP server on localhost and lets you enqueue canned responses. This tests your Retrofit setup end-to-end (URL construction, headers, request body) without a real network:
+                Suspend functions in Retrofit interfaces are supported natively since Retrofit 2.6. The coroutine suspends while the network call is in progress and resumes on the calling dispatcher when the response arrives.
 
-                ```kotlin
-                val server = MockWebServer()
-                server.enqueue(MockResponse().setBody("{\"id\":1,\"name\":\"Caio\"}"))
-                val api = buildApi(server.url("/"))
-                val user = api.getUser(1)
-                assertEquals("Caio", user.name)
-                server.shutdown()
+                Wrap calls in a try/catch or use a safeApiCall wrapper to handle HttpException (4xx/5xx), IOException (network failures), and SerializationException (malformed JSON):
+
+                ```
+                suspend fun <T> safeApiCall(call: suspend () -> T): Result<T> = try {
+                    Result.success(call())
+                } catch (e: HttpException) {
+                    Result.failure(e)
+                } catch (e: IOException) {
+                    Result.failure(e)
+                }
                 ```
             """.trimIndent(),
             requirements = listOf(
-                "Define a Retrofit interface with at least one GET and one POST suspend function",
-                "Build a Retrofit instance with a MoshiConverterFactory or kotlinx.serialization converter",
-                "Call the API from a ViewModel using viewModelScope.launch and update StateFlow with the result",
-                "Handle HTTP errors by checking Response<T> or catching HttpException",
-                "Write a unit test using MockWebServer that verifies request construction and response parsing"
+                "Define a Retrofit interface with at least GET and POST suspend functions",
+                "Build a Retrofit instance with a kotlinx.serialization converter",
+                "Call the API from a repository and return Result<T>",
+                "Handle HttpException and IOException separately",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3NetworkJuniorTest",
             ),
             hints = listOf(
-                "Use Response<T> as the return type instead of T when you need access to HTTP status codes and headers",
-                "Wrap Retrofit calls in a runCatching block to convert exceptions into Result<T> for cleaner error handling in the ViewModel",
-                "In MockWebServer tests, verify the request with server.takeRequest() to confirm the correct URL, method, and headers were sent"
+                "Use MockWebServer from OkHttp in tests to simulate server responses",
+                "Never call Retrofit APIs from the main thread — always wrap in withContext(Dispatchers.IO)",
             ),
-            validationType = ValidationType.UnitTest("Cat3NetworkJuniorTest")
+            relatedTopics = listOf("Retrofit", "Coroutines", "HTTP", "REST"),
         ),
 
         Challenge(
@@ -965,141 +967,131 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "OkHttp Interceptors",
             difficulty = Difficulty.INTERMEDIATE,
-            theoryContent ="""
-                OkHttp interceptors are a powerful mechanism for observing, modifying, and retrying HTTP calls. They form a chain — each interceptor calls `chain.proceed(request)` to pass the request to the next interceptor and receives the response back. There are two types: application interceptors and network interceptors.
+            theoryContent = """
+                OkHttp interceptors are a powerful mechanism to observe, modify, and short-circuit HTTP calls. They form a chain: each interceptor calls chain.proceed(request) to pass the request to the next interceptor or the actual network, and then processes the response on the way back.
 
-                **Application interceptors** run between your application code and OkHttp's core. They see the original request and the final response. They can short-circuit the chain (e.g. return a cached response without hitting the network). They run once per logical call, even if the call is followed (redirects) or retried.
+                There are two types of interceptors in OkHttp: application interceptors and network interceptors. Application interceptors are added via addInterceptor() and run once per logical call. They see the original request and final response and can short-circuit without touching the network. Network interceptors are added via addNetworkInterceptor() and run once per actual network call, including redirects and retries.
 
-                **Network interceptors** run between OkHttp's core and the network. They can see the actual network request and response, including headers added by OkHttp (e.g. `Content-Encoding`). They are not called if the response is served from cache.
+                An authentication interceptor adds an Authorization header to every request:
 
-                A common use case is an authentication interceptor that adds an `Authorization` header to every request:
-
-                ```kotlin
+                ```
                 class AuthInterceptor(private val tokenProvider: TokenProvider) : Interceptor {
                     override fun intercept(chain: Interceptor.Chain): Response {
-                        val original = chain.request()
-                        val authenticated = original.newBuilder()
-                            .header("Authorization", "Bearer ${'$'}{tokenProvider.getToken()}")
+                        val request = chain.request().newBuilder()
+                            .addHeader("Authorization", "Bearer ${'$'}{tokenProvider.getToken()}")
                             .build()
-                        return chain.proceed(authenticated)
+                        return chain.proceed(request)
                     }
                 }
                 ```
 
-                A logging interceptor (HttpLoggingInterceptor from OkHttp) should be added as a network interceptor so it logs what is actually sent and received, including encoding headers. An auth interceptor should be an application interceptor so it adds the token before any caching decision is made.
+                A logging interceptor records request and response details. The OkHttp HttpLoggingInterceptor handles this well for debugging but must be disabled in release builds to avoid leaking sensitive headers.
 
-                To add interceptors to OkHttpClient:
-
-                ```kotlin
-                val client = OkHttpClient.Builder()
-                    .addInterceptor(AuthInterceptor(tokenProvider))     // application
-                    .addNetworkInterceptor(HttpLoggingInterceptor())    // network
-                    .build()
-                ```
+                A retry interceptor retries failed requests with exponential backoff. Always call response.close() before retrying to release the connection back to the pool. Failing to do so leaks connections and eventually exhausts the connection pool.
             """.trimIndent(),
             requirements = listOf(
-                "Implement an application interceptor that adds an Authorization header to every outgoing request",
-                "Implement a network interceptor that logs request and response details",
-                "Register both interceptors on OkHttpClient using the correct method (addInterceptor vs addNetworkInterceptor)",
-                "Write a unit test using MockWebServer that verifies the Authorization header is present in intercepted requests",
-                "Demonstrate awareness of interceptor ordering and its effect on behavior"
+                "Implement an AuthInterceptor that adds a Bearer token to every request",
+                "Implement a RetryInterceptor with exponential backoff for 5xx responses",
+                "Add both interceptors to OkHttpClient.Builder",
+                "Verify interceptor behavior with MockWebServer and OkHttp's RecordedRequest",
+            ),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat3NetworkIntermediateTest",
             ),
             hints = listOf(
-                "Use chain.request().newBuilder() to create a modified copy of the request — OkHttp Request objects are immutable",
-                "In tests, use server.takeRequest() to inspect the headers that OkHttp actually sent, confirming the interceptor ran",
-                "Avoid making network calls inside an interceptor (e.g. to refresh a token) without guarding against infinite recursion — use a tag or a flag on the request"
+                "Use addInterceptor for auth (application interceptor) and addNetworkInterceptor for logging",
+                "Call response.close() before retrying to avoid leaking the response body",
             ),
-            validationType = ValidationType.UnitTest("Cat3NetworkIntermediateTest")
+            relatedTopics = listOf("OkHttp", "Interceptors", "Authentication", "Retry Logic"),
         ),
 
         Challenge(
             id = "cat3_network_advanced",
             categoryId = "cat3",
-            title = "HTTP Caching and Certificate Pinning",
+            title = "HTTP Caching and Pinning",
             difficulty = Difficulty.ADVANCED,
-            theoryContent ="""
-                HTTP caching reduces latency and bandwidth by storing responses and reusing them for subsequent requests. OkHttp has a built-in HTTP cache that respects standard `Cache-Control` and `ETag` headers. To enable it, provide a `Cache` object with a directory and a maximum size:
+            theoryContent = """
+                HTTP caching reduces latency, saves bandwidth, and improves offline resilience. OkHttp implements the full HTTP caching spec, honoring Cache-Control, ETag, Last-Modified, and Vary headers automatically when a Cache instance is configured.
 
-                ```kotlin
+                Configure caching by providing a Cache to OkHttpClient:
+
+                ```
                 val cacheDir = File(context.cacheDir, "http_cache")
-                val cache = Cache(cacheDir, maxSize = 10L * 1024 * 1024) // 10 MB
+                val cache = Cache(cacheDir, maxSize = 50L * 1024 * 1024)
                 val client = OkHttpClient.Builder()
                     .cache(cache)
                     .build()
                 ```
 
-                When the server responds with `Cache-Control: max-age=60`, OkHttp serves the cached response for 60 seconds without hitting the network. When the response includes an `ETag`, OkHttp sends `If-None-Match` on the next request; if nothing changed, the server responds with `304 Not Modified` and OkHttp returns the cached body with 0 bytes transferred.
+                For APIs that do not send cache headers, you can force caching with a network interceptor that adds Cache-Control to the response.
 
-                You can override caching behavior programmatically. Add `Cache-Control: no-cache` to force a network request even if a valid cached response exists. Add `Cache-Control: only-if-cached` to return a cached response or fail — useful for offline mode:
+                Certificate pinning protects against man-in-the-middle attacks by validating that the server's certificate matches a known pin. OkHttp provides CertificatePinner:
 
-                ```kotlin
-                val request = Request.Builder()
-                    .url(url)
-                    .cacheControl(CacheControl.FORCE_CACHE)
-                    .build()
                 ```
-
-                **Certificate Pinning** defends against man-in-the-middle attacks by requiring the server's certificate (or its public key hash) to match a known value. OkHttp's `CertificatePinner` makes this straightforward:
-
-                ```kotlin
                 val pinner = CertificatePinner.Builder()
                     .add("api.example.com", "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+                    .add("api.example.com", "sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=")
                     .build()
+
                 val client = OkHttpClient.Builder()
                     .certificatePinner(pinner)
                     .build()
                 ```
 
-                Pin the public key hash (not the certificate) to survive certificate renewals with the same key. Always pin at least two certificates (leaf + intermediate or backup) to avoid locking yourself out if a key is compromised.
+                Always pin at least two certificates (current and backup) to allow rotation without forcing an app update. Extract the SHA-256 pin from the certificate using openssl or from the SSLPeerUnverifiedException message that OkHttp throws when pinning is incorrect.
+
+                Offline-first strategy: combine HTTP caching with a Room database. The network layer writes responses to Room via a repository. The UI reads from Room. A background WorkManager task refreshes the cache periodically. This pattern survives network failures gracefully and provides instant data on cold start.
             """.trimIndent(),
             requirements = listOf(
-                "Configure an OkHttpClient with a disk cache of at least 10 MB",
-                "Demonstrate ETag-based conditional requests using If-None-Match",
-                "Add a CacheControl.FORCE_CACHE request to enable offline mode fallback",
-                "Configure CertificatePinner with a SHA-256 public key hash for a test host",
-                "Write a unit test using MockWebServer that verifies cache hits and 304 handling"
-            ),
-            hints = listOf(
-                "Use MockWebServer with dispatcher logic to return 304 on the second request when the If-None-Match header matches",
-                "Retrieve the certificate pin hash by running: openssl s_client -connect api.example.com:443 | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64",
-                "Test offline behavior by disabling the MockWebServer and confirming CacheControl.FORCE_CACHE returns the previously cached response"
+                "Configure an OkHttp Cache with a 50MB limit",
+                "Add a network interceptor to inject Cache-Control headers for non-caching APIs",
+                "Configure CertificatePinner with two pins for the API host",
+                "Test cache behavior with MockWebServer using cached and non-cached responses",
             ),
             validationType = ValidationType.Combined(
-                unitTestClass = "Cat3NetworkAdvancedTest",
-                quiz = listOf(
-                    QuizQuestion(
-                        question = "When OkHttp receives a 304 Not Modified response, what does it return to the caller?",
-                        options = listOf(
-                            "An empty response body with status 304",
-                            "The original cached response body with status 200",
-                            "A network error indicating the resource has not changed",
-                            "A null response that the caller must handle"
-                        ),
-                        correctIndex = 1
+                types = listOf(
+                    ValidationType.UnitTest(
+                        testClassName = "Cat3NetworkAdvancedTest",
                     ),
-                    QuizQuestion(
-                        question = "Why is it recommended to pin the public key hash rather than the certificate hash?",
-                        options = listOf(
-                            "Public key hashes are shorter and faster to compute",
-                            "Certificate hashes change when the certificate is renewed even if the key remains the same",
-                            "Public key pinning is the only approach supported by OkHttp",
-                            "Certificate pinning is deprecated in Android 12+"
+                    ValidationType.Quiz(
+                        questions = listOf(
+                            QuizQuestion(
+                                question = "Why should you always configure at least two certificate pins?",
+                                options = listOf(
+                                    "Two pins provide stronger encryption than one",
+                                    "One pin is for HTTP and one for HTTPS",
+                                    "To allow certificate rotation — when the primary expires, the backup prevents a forced app update",
+                                    "OkHttp requires exactly two pins to enable certificate pinning",
+                                ),
+                                correctIndex = 2,
+                                explanation = "With a single pin, rotating the server certificate breaks all pinned app versions in production. A backup pin allows the server to rotate to the backup while you release a new app version with updated pins.",
+                            ),
+                            QuizQuestion(
+                                question = "Which HTTP header does OkHttp's cache primarily use to determine if a cached response is still valid?",
+                                options = listOf("Authorization", "Content-Type", "Cache-Control", "Accept-Encoding"),
+                                correctIndex = 2,
+                                explanation = "The Cache-Control header (max-age, no-cache, no-store) is the primary signal OkHttp's cache uses to determine freshness. ETag and Last-Modified are used for conditional requests.",
+                            ),
+                            QuizQuestion(
+                                question = "What is the difference between addInterceptor and addNetworkInterceptor when applying a Cache-Control override?",
+                                options = listOf(
+                                    "addInterceptor runs before the cache check; addNetworkInterceptor runs after the cache check and only for actual network calls",
+                                    "addInterceptor is for response headers; addNetworkInterceptor is for request headers",
+                                    "They are interchangeable for caching purposes",
+                                    "addNetworkInterceptor runs before addInterceptor in the chain",
+                                ),
+                                correctIndex = 0,
+                                explanation = "Application interceptors (addInterceptor) run before the cache is consulted. Network interceptors (addNetworkInterceptor) run only when an actual network request is made, which is needed to override Cache-Control on the actual response from the server.",
+                            ),
                         ),
-                        correctIndex = 1
                     ),
-                    QuizQuestion(
-                        question = "What does CacheControl.FORCE_CACHE do when no cached response exists?",
-                        options = listOf(
-                            "It makes a network request as a fallback",
-                            "It throws an IOException with a 504 Gateway Timeout message",
-                            "It returns an empty 200 response",
-                            "It blocks indefinitely until a network connection is available"
-                        ),
-                        correctIndex = 1
-                    )
                 ),
-                checklist = null
-            )
+            ),
+            hints = listOf(
+                "Generate SHA-256 pins with openssl s_client then pipe through openssl x509, openssl pkey, openssl dgst, and base64",
+                "Use CacheControl.FORCE_NETWORK to bypass cache for pull-to-refresh scenarios",
+            ),
+            relatedTopics = listOf("HTTP Caching", "Certificate Pinning", "OkHttp", "Security"),
         ),
 
         Challenge(
@@ -1107,103 +1099,115 @@ internal fun buildCategory3Full(): Category = Category(
             categoryId = "cat3",
             title = "Network Optimization",
             difficulty = Difficulty.EXPERT,
-            theoryContent ="""
-                Network performance on mobile is constrained by latency, bandwidth, and battery. Optimizing HTTP interactions requires understanding connection lifecycle, protocol features, and request patterns.
+            theoryContent = """
+                Expert-level network optimization encompasses connection management, request batching, compression, protocol selection, and graceful degradation under poor connectivity. These techniques separate apps that work well on 3G from those that only work on Wi-Fi.
 
-                **Connection pooling**: OkHttp maintains a connection pool that reuses TCP connections for requests to the same host. By default it holds up to 5 idle connections for up to 5 minutes. Reusing connections avoids the 3-way TCP handshake (typically 20-100ms on mobile) and TLS negotiation (another 100-300ms). Configure the pool for your workload:
+                Connection pooling: OkHttp maintains a connection pool (default: 5 idle connections, 5-minute keep-alive). For apps that make many concurrent requests to the same host, tune the pool:
 
-                ```kotlin
+                ```
                 val connectionPool = ConnectionPool(
                     maxIdleConnections = 10,
                     keepAliveDuration = 10,
-                    timeUnit = TimeUnit.MINUTES
+                    timeUnit = TimeUnit.MINUTES,
                 )
                 val client = OkHttpClient.Builder()
                     .connectionPool(connectionPool)
                     .build()
                 ```
 
-                **HTTP/2 multiplexing**: HTTP/2 allows multiple concurrent requests over a single TCP connection. OkHttp supports HTTP/2 automatically when the server supports it via ALPN negotiation in the TLS handshake. This eliminates head-of-line blocking from HTTP/1.1's request queuing and reduces the number of parallel connections needed.
+                HTTP/2 multiplexing allows multiple requests over a single TCP connection, dramatically reducing latency for concurrent API calls. OkHttp supports HTTP/2 automatically when the server supports it. Verify with okhttp3.Protocol.HTTP_2 in the response.
 
-                **Request coalescing and deduplication**: Avoid making the same request multiple times concurrently. A repository layer using `SharedFlow` or a `Mutex`-protected in-flight request map can deduplicate concurrent callers waiting for the same resource:
+                GZIP compression: OkHttp automatically accepts gzip-encoded responses by adding Accept-Encoding: gzip by default. For request bodies, explicitly compress with GzipRequestInterceptor when posting large JSON payloads.
 
-                ```kotlin
-                private val inFlight = ConcurrentHashMap<String, Deferred<User>>()
+                Request coalescing: when multiple parts of the app request the same resource simultaneously, use a single in-flight request and share the result. Implement with a ConcurrentHashMap tracking active Deferred values.
 
-                suspend fun getUser(id: String): User {
-                    return inFlight.getOrPut(id) {
-                        coroutineScope { async { api.getUser(id) } }
-                    }.await().also { inFlight.remove(id) }
-                }
-                ```
+                Adaptive timeout strategy: adjust timeouts based on network quality detected via ConnectivityManager and NetworkCapabilities. Use short timeouts on fast Wi-Fi and longer timeouts on cellular to balance responsiveness against premature failures.
 
-                **Compression**: OkHttp automatically adds `Accept-Encoding: gzip` and decompresses gzip responses. For request bodies, you can apply gzip compression manually with a `GzipRequestInterceptor` for large payloads. Response compression typically reduces transfer size by 60-80% for JSON.
-
-                **Timeout tuning**: Set separate `connectTimeout`, `readTimeout`, and `writeTimeout` based on your server SLA. On mobile, a 10-second connect timeout and 30-second read timeout are common defaults. For streaming endpoints, set `readTimeout` to 0 (no timeout) to avoid premature disconnection.
+                Graceful degradation: implement a NetworkMonitor using ConnectivityManager.registerNetworkCallback to detect connectivity changes. Expose connectivity state as a Flow and pause non-critical requests when offline, resuming them automatically when connectivity is restored.
             """.trimIndent(),
             requirements = listOf(
-                "Configure a ConnectionPool with appropriate maxIdleConnections and keepAliveDuration for a high-traffic API client",
-                "Explain how HTTP/2 multiplexing reduces latency compared to HTTP/1.1 persistent connections",
-                "Implement request deduplication in a repository layer to prevent concurrent identical requests",
-                "Apply appropriate connect, read, and write timeouts to an OkHttpClient",
-                "Measure the impact of connection pooling using OkHttp's EventListener API"
-            ),
-            hints = listOf(
-                "Use OkHttpClient.Builder().eventListener(object : EventListener() { ... }) to trace connection events like connectStart, connectEnd, and connectionAcquired",
-                "Verify HTTP/2 is being used by checking response.protocol == Protocol.HTTP_2 in a network interceptor",
-                "For the deduplication pattern, use a Mutex around the inFlight map access to make it safe for concurrent coroutines"
+                "Configure a custom ConnectionPool with tuned parameters",
+                "Implement request coalescing for duplicate concurrent requests",
+                "Add a NetworkMonitor that exposes connectivity as a StateFlow",
+                "Implement adaptive timeouts based on network type (WiFi vs cellular)",
             ),
             validationType = ValidationType.Combined(
-                quiz = listOf(
-                    QuizQuestion(
-                        question = "What is the primary performance benefit of HTTP/2 multiplexing over HTTP/1.1 persistent connections?",
-                        options = listOf(
-                            "HTTP/2 uses UDP instead of TCP, eliminating connection setup time",
-                            "Multiple requests can share a single TCP connection concurrently without head-of-line blocking",
-                            "HTTP/2 compresses headers using gzip, reducing payload size",
-                            "HTTP/2 eliminates the need for TLS, reducing handshake overhead"
+                types = listOf(
+                    ValidationType.Quiz(
+                        questions = listOf(
+                            QuizQuestion(
+                                question = "What is the primary benefit of HTTP/2 multiplexing over HTTP/1.1 for Android apps?",
+                                options = listOf(
+                                    "HTTP/2 uses stronger encryption than HTTP/1.1",
+                                    "Multiple requests can share a single TCP connection, eliminating head-of-line blocking and reducing connection overhead",
+                                    "HTTP/2 compresses headers using gzip, reducing payload size",
+                                    "HTTP/2 is supported on all Android versions from API 1",
+                                ),
+                                correctIndex = 1,
+                                explanation = "HTTP/2 multiplexing allows concurrent requests over one connection, eliminating the need to open multiple TCP connections per host and reducing latency significantly.",
+                            ),
+                            QuizQuestion(
+                                question = "What problem does request coalescing solve?",
+                                options = listOf(
+                                    "It prevents duplicate data in the local cache",
+                                    "It ensures only one network request is in-flight for a given resource at a time, preventing N identical requests from N simultaneous callers",
+                                    "It compresses multiple small requests into a single larger batch request",
+                                    "It retries failed requests automatically",
+                                ),
+                                correctIndex = 1,
+                                explanation = "Without coalescing, if three UI components request the same user profile simultaneously, three network calls are made. Coalescing ensures only one call is made and all three callers share the result.",
+                            ),
+                            QuizQuestion(
+                                question = "Which API do you use to observe network connectivity changes reactively in a modern Android app?",
+                                options = listOf(
+                                    "BroadcastReceiver with CONNECTIVITY_ACTION intent",
+                                    "ConnectivityManager.registerNetworkCallback with a NetworkCallback",
+                                    "WifiManager.startScan() polled periodically",
+                                    "NetworkInfo.isConnected() checked on a background thread",
+                                ),
+                                correctIndex = 1,
+                                explanation = "registerNetworkCallback is the modern API for reactive network monitoring. CONNECTIVITY_ACTION broadcast was deprecated in API 28. NetworkInfo is deprecated in API 29.",
+                            ),
+                            QuizQuestion(
+                                question = "How does OkHttp handle GZIP compression for response bodies by default?",
+                                options = listOf(
+                                    "GZIP is disabled by default and must be explicitly enabled with a network interceptor",
+                                    "OkHttp automatically adds Accept-Encoding: gzip to requests and transparently decompresses gzip responses",
+                                    "GZIP is only enabled when the response is larger than 1MB",
+                                    "GZIP requires a separate OkHttp plugin dependency",
+                                ),
+                                correctIndex = 1,
+                                explanation = "OkHttp automatically handles GZIP: it adds the Accept-Encoding: gzip header to every request and transparently decompresses the response body, so callers receive the raw uncompressed data.",
+                            ),
                         ),
-                        correctIndex = 1
                     ),
-                    QuizQuestion(
-                        question = "OkHttp's default ConnectionPool holds up to 5 idle connections. What happens when a 6th request is made to the same host while 5 connections are idle?",
-                        options = listOf(
-                            "The request fails with a ConnectionPoolExhaustedException",
-                            "OkHttp opens a new connection and the least-recently-used idle connection is evicted",
-                            "The request waits until one of the idle connections is freed",
-                            "OkHttp reuses one of the idle connections immediately"
+                    ValidationType.Checklist(
+                        items = listOf(
+                            ChecklistItem(
+                                description = "OkHttpClient uses a custom ConnectionPool with maxIdleConnections >= 10",
+                                hint = "Instantiate ConnectionPool(maxIdleConnections = 10, keepAliveDuration = 10, TimeUnit.MINUTES) and pass it to OkHttpClient.Builder().connectionPool()",
+                            ),
+                            ChecklistItem(
+                                description = "NetworkMonitor exposes connectivity state as StateFlow<Boolean>",
+                                hint = "Use ConnectivityManager.registerNetworkCallback inside a callbackFlow and convert to StateFlow with stateIn(WhileSubscribed(5000))",
+                            ),
+                            ChecklistItem(
+                                description = "Request coalescing prevents duplicate concurrent requests for the same URL",
+                                hint = "Use ConcurrentHashMap<String, Deferred<T>> to track in-flight requests; new callers await the existing Deferred rather than starting a new request",
+                            ),
+                            ChecklistItem(
+                                description = "Timeouts are adjusted based on NetworkCapabilities (TRANSPORT_WIFI vs TRANSPORT_CELLULAR)",
+                                hint = "Query NetworkCapabilities.hasTransport() in the OkHttpClient factory and build separate clients with different connectTimeout and readTimeout values",
+                            ),
                         ),
-                        correctIndex = 3
                     ),
-                    QuizQuestion(
-                        question = "When should you set OkHttp's readTimeout to 0?",
-                        options = listOf(
-                            "When you want to retry requests automatically after a timeout",
-                            "For streaming or long-polling endpoints where the response takes an indefinite time",
-                            "For all production requests to avoid false positives from slow servers",
-                            "When the server is on localhost and network latency is negligible"
-                        ),
-                        correctIndex = 1
-                    ),
-                    QuizQuestion(
-                        question = "Which OkHttp API allows you to observe connection lifecycle events such as DNS resolution time and TLS handshake duration?",
-                        options = listOf(
-                            "Interceptor",
-                            "CookieJar",
-                            "EventListener",
-                            "Authenticator"
-                        ),
-                        correctIndex = 2
-                    )
                 ),
-                checklist = listOf(
-                    ChecklistItem("ConnectionPool configured with explicit maxIdleConnections and keepAliveDuration"),
-                    ChecklistItem("Request deduplication implemented using ConcurrentHashMap or Mutex-protected map"),
-                    ChecklistItem("EventListener subclass attached to measure connection acquisition time"),
-                    ChecklistItem("Timeouts explicitly configured — no reliance on OkHttp defaults for production code")
-                ),
-                unitTestClass = null
-            )
-        )
-    )
+            ),
+            hints = listOf(
+                "Use callbackFlow to bridge ConnectivityManager.NetworkCallback into a Kotlin Flow",
+                "Inspect HTTP/2 usage in debug builds by logging response.protocol()",
+            ),
+            relatedTopics = listOf("Network Optimization", "Connection Pooling", "HTTP/2", "Connectivity"),
+        ),
+    ),
 )
