@@ -5,6 +5,7 @@ import com.caiosilva.skillforge.core.model.Challenge
 import com.caiosilva.skillforge.core.model.ChecklistItem
 import com.caiosilva.skillforge.core.model.Difficulty
 import com.caiosilva.skillforge.core.model.QuizQuestion
+import com.caiosilva.skillforge.core.model.CodeValidationRule
 import com.caiosilva.skillforge.core.model.ValidationType
 
 internal fun buildCategory6Full(): Category = Category(
@@ -272,7 +273,60 @@ internal fun buildCategory6Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat6VariantsAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat6VariantsAdvancedTest",
+                        codeStub = """
+                            // In app/build.gradle.kts
+                            android {
+                                flavorDimensions += "tier"
+                                productFlavors {
+                                    create("free") {
+                                        dimension = "tier"
+                                        applicationIdSuffix = ".free"
+                                    }
+                                    create("paid") {
+                                        dimension = "tier"
+                                    }
+                                }
+                                buildTypes {
+                                    getByName("debug") {
+                                        // TODO: no extra configuration needed for debug
+                                    }
+                                    getByName("release") {
+                                        isMinifyEnabled = true
+                                    }
+                                }
+                            }
+
+                            dependencies {
+                                // TODO: Add a debugImplementation dependency (e.g., Flipper or LeakCanary)
+                                // TODO: Add a freeImplementation dependency (e.g., an ad SDK)
+                                // TODO: Add a paidImplementation dependency (e.g., a premium analytics lib)
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "debugImplementation dependency declared",
+                                pattern = "debugImplementation\\s*\\(",
+                                hint = "Use debugImplementation(\"...\") to add a library only to debug builds.",
+                            ),
+                            CodeValidationRule(
+                                name = "flavor-specific implementation declared",
+                                pattern = "freeImplementation\\s*\\(|paidImplementation\\s*\\(",
+                                hint = "Use freeImplementation or paidImplementation to scope dependencies to a specific flavor.",
+                            ),
+                            CodeValidationRule(
+                                name = "flavor source set directory",
+                                pattern = "src/(free|paid)/",
+                                hint = "Create a flavor-specific source set directory (e.g., src/free/kotlin/) with at least one Kotlin file.",
+                            ),
+                            CodeValidationRule(
+                                name = "flavorDimensions declared",
+                                pattern = "flavorDimensions",
+                                hint = "Declare at least one flavorDimension and assign every productFlavor to it.",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -593,7 +647,56 @@ internal fun buildCategory6Full(): Category = Category(
                 "Demonstrate that a ClassNotFoundException in release is resolved by the correct keep rule",
                 "Add -keepclassmembers for an enum class to prevent values() and valueOf() from being stripped",
             ),
-            validationType = ValidationType.UnitTest("Cat6R8AdvancedTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat6R8AdvancedTest",
+                codeStub = """
+                    // In proguard-rules.pro
+
+                    # TODO: Add a -keep rule for a class accessed via reflection
+                    # -keep class com.example.MyReflectedClass { *; }
+
+                    # TODO: Add -keepclassmembers for enums to preserve values() and valueOf()
+                    # -keepclassmembers class * extends java.lang.Enum {
+                    #     public static **[] values();
+                    #     public static ** valueOf(java.lang.String);
+                    # }
+
+                    # TODO: Add -printusage to a file so removed classes can be inspected
+                    # -printusage build/outputs/r8_usage.txt
+
+                    # Kotlin: always needed
+                    -keepattributes *Annotation*
+                    -keepattributes Signature
+                    -dontwarn kotlin.**
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "-keep rule for reflected class",
+                        pattern = "-keep\\s+class\\s+\\S+\\s*\\{",
+                        hint = "Add a -keep rule targeting the class that is loaded via Class.forName() or similar reflection.",
+                    ),
+                    CodeValidationRule(
+                        name = "-keepclassmembers for enums",
+                        pattern = "-keepclassmembers\\s+class\\s+\\*\\s+extends\\s+java\\.lang\\.Enum",
+                        hint = "Use -keepclassmembers class * extends java.lang.Enum to preserve values() and valueOf().",
+                    ),
+                    CodeValidationRule(
+                        name = "-printusage directive",
+                        pattern = "-printusage",
+                        hint = "Add -printusage build/outputs/r8_usage.txt to see exactly what R8 removes.",
+                    ),
+                    CodeValidationRule(
+                        name = "-keepattributes Signature",
+                        pattern = "-keepattributes\\s+Signature",
+                        hint = "Include -keepattributes Signature to preserve generic type information for Gson/Retrofit.",
+                    ),
+                    CodeValidationRule(
+                        name = "-keepattributes Annotation",
+                        pattern = "-keepattributes\\s+\\*Annotation\\*",
+                        hint = "Include -keepattributes *Annotation* to preserve runtime annotations required by reflection-based libs.",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "The mapping.txt from a release build is at build/outputs/mapping/release/mapping.txt",
                 "Use @Keep on individual classes or members as an alternative to rules in proguard-rules.pro — it is less error-prone for app code",

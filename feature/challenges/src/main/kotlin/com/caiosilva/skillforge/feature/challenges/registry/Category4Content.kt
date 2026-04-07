@@ -5,6 +5,7 @@ import com.caiosilva.skillforge.core.model.Challenge
 import com.caiosilva.skillforge.core.model.ChecklistItem
 import com.caiosilva.skillforge.core.model.Difficulty
 import com.caiosilva.skillforge.core.model.QuizQuestion
+import com.caiosilva.skillforge.core.model.CodeValidationRule
 import com.caiosilva.skillforge.core.model.ValidationType
 
 internal fun buildCategory4Full(): Category = Category(
@@ -165,7 +166,48 @@ internal fun buildCategory4Full(): Category = Category(
                             )
                         )
                     ),
-                    ValidationType.UnitTest(testClassName = "Cat4CompilerIntermediateTest")
+                    ValidationType.UnitTest(
+                        testClassName = "Cat4CompilerIntermediateTest",
+                        codeStub = """
+                            @Composable
+                            fun FilteredList(items: List<String>, query: String) {
+                                val filtered = remember(query) {
+                                    // TODO: filter items by query
+                                    emptyList<String>()
+                                }
+                                LazyColumn {
+                                    items(
+                                        items = filtered,
+                                        key = { it },
+                                    ) { item ->
+                                        // TODO: render each item
+                                    }
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "remember with key",
+                                pattern = "remember\\s*\\(",
+                                hint = "Use remember(key) { ... } to cache the filtered list and invalidate it when the key changes.",
+                            ),
+                            CodeValidationRule(
+                                name = "key composable or items key param",
+                                pattern = "key\\s*[={\\(]",
+                                hint = "Supply a stable key so items retain their slot-table identity across list changes.",
+                            ),
+                            CodeValidationRule(
+                                name = "filter call",
+                                pattern = "\\.filter\\s*\\{",
+                                hint = "Filter the list inside the remember lambda.",
+                            ),
+                            CodeValidationRule(
+                                name = "LazyColumn",
+                                pattern = "LazyColumn\\s*\\{",
+                                hint = "Render the filtered list with LazyColumn.",
+                            ),
+                        ),
+                    )
                 )
             )
         ),
@@ -211,7 +253,55 @@ internal fun buildCategory4Full(): Category = Category(
                 "Passing `error(...)` as the default lambda gives a clear message if the local is read outside a provider.",
                 "Reading `.current` inside a composable is what registers the consumer relationship."
             ),
-            validationType = ValidationType.UnitTest(testClassName = "Cat4CompilerAdvancedTest")
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat4CompilerAdvancedTest",
+                codeStub = """
+                    // TODO: Define a CompositionLocal using compositionLocalOf
+                    val LocalUser = compositionLocalOf<User?> { null }
+
+                    // TODO: Define a CompositionLocal using staticCompositionLocalOf
+                    val LocalAppTheme = staticCompositionLocalOf<AppTheme> {
+                        error("No AppTheme provided — wrap with CompositionLocalProvider")
+                    }
+
+                    @Composable
+                    fun AppContent(user: User?, theme: AppTheme) {
+                        CompositionLocalProvider(
+                            LocalUser provides user,
+                            LocalAppTheme provides theme,
+                        ) {
+                            // TODO: Read values with .current and render UI
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "compositionLocalOf usage",
+                        pattern = "compositionLocalOf\\s*[<{]",
+                        hint = "Use compositionLocalOf for values that can change during the composition lifetime.",
+                    ),
+                    CodeValidationRule(
+                        name = "staticCompositionLocalOf usage",
+                        pattern = "staticCompositionLocalOf\\s*[<{]",
+                        hint = "Use staticCompositionLocalOf for values that rarely or never change.",
+                    ),
+                    CodeValidationRule(
+                        name = "CompositionLocalProvider",
+                        pattern = "CompositionLocalProvider\\s*\\(",
+                        hint = "Provide values with CompositionLocalProvider before composables that read them.",
+                    ),
+                    CodeValidationRule(
+                        name = ".current read",
+                        pattern = "\\.current",
+                        hint = "Read the local value using the .current property inside a composable.",
+                    ),
+                    CodeValidationRule(
+                        name = "error default for static local",
+                        pattern = "error\\s*\\(",
+                        hint = "Provide a meaningful error in the default factory of staticCompositionLocalOf so missing providers are caught early.",
+                    ),
+                ),
+            )
         ),
         Challenge(
             id = "cat4_compiler_expert",
@@ -382,8 +472,76 @@ internal fun buildCategory4Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 types = listOf(
-                    ValidationType.UnitTest(testClassName = "Cat4PhasesIntermediateTest"),
-                    ValidationType.VisualComparison(expectedComposableName = "Cat4PhasesIntermediateExpected")
+                    ValidationType.UnitTest(
+                        testClassName = "Cat4PhasesIntermediateTest",
+                        codeStub = """
+                            @Composable
+                            fun EvenlySpacedColumn(
+                                modifier: Modifier = Modifier,
+                                spacing: Dp = 8.dp,
+                                content: @Composable () -> Unit,
+                            ) {
+                                Layout(
+                                    content = content,
+                                    modifier = modifier,
+                                ) { measurables, constraints ->
+                                    // TODO: Measure children and place them vertically
+                                    // with equal spacing between items (not before first or after last)
+                                    layout(0, 0) {}
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "Layout composable",
+                                pattern = "Layout\\s*\\(",
+                                hint = "Use the Layout composable to implement custom measurement and placement.",
+                            ),
+                            CodeValidationRule(
+                                name = "measurables.map measure",
+                                pattern = "measurables\\.map\\s*\\{.*\\.measure\\s*\\(",
+                                hint = "Measure all children by calling measurable.measure(constraints) for each.",
+                            ),
+                            CodeValidationRule(
+                                name = "layout call",
+                                pattern = "layout\\s*\\(\\s*\\w",
+                                hint = "Declare the layout node size with layout(width, height) { ... }.",
+                            ),
+                            CodeValidationRule(
+                                name = "placeRelative call",
+                                pattern = "placeRelative\\s*\\(",
+                                hint = "Use placeRelative to respect RTL layout direction when placing children.",
+                            ),
+                            CodeValidationRule(
+                                name = "spacing applied between items",
+                                pattern = "spacing|\\+\\s*\\w+\\.height",
+                                hint = "Accumulate the y offset by adding each child's height plus the spacing value.",
+                            ),
+                        ),
+                    ),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat4PhasesIntermediateExpected",
+                        codeStub = """
+                            @Composable
+                            fun EvenlySpacedColumnPreview() {
+                                // TODO: Render an EvenlySpacedColumn with several Text items
+                                // to verify equal spacing between each child
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "EvenlySpacedColumn used",
+                                pattern = "EvenlySpacedColumn\\s*\\(",
+                                hint = "Use the EvenlySpacedColumn composable in the preview.",
+                            ),
+                            CodeValidationRule(
+                                name = "multiple children",
+                                pattern = "Text\\s*\\(",
+                                hint = "Add at least two Text composables as children to demonstrate spacing.",
+                            ),
+                        ),
+                        referenceDescription = "A vertical column where each child is evenly spaced from the next. Spacing appears only between items, not before the first or after the last.",
+                    )
                 )
             )
         ),
@@ -429,7 +587,52 @@ internal fun buildCategory4Full(): Category = Category(
                 "`Modifier.drawBehind` is more efficient than wrapping in a `Canvas` when you only need to draw behind existing content.",
                 "Reading an `Animatable` value inside the DrawScope lambda re-registers the draw-phase state read, so only the drawing phase replays on each animation tick."
             ),
-            validationType = ValidationType.VisualComparison(expectedComposableName = "Cat4PhasesAdvancedExpected")
+            validationType = ValidationType.VisualComparison(
+                expectedComposableName = "Cat4PhasesAdvancedExpected",
+                codeStub = """
+                    @Composable
+                    fun AnimatedArcCanvas(modifier: Modifier = Modifier) {
+                        val sweepAngle by animateFloatAsState(
+                            targetValue = 270f,
+                            animationSpec = tween(durationMillis = 1000),
+                            label = "sweep_angle",
+                        )
+                        Canvas(modifier = modifier) {
+                            // TODO: Draw a custom shape using Path
+                            // TODO: Draw a shadow-like effect with drawBehind or drawCircle
+                            // TODO: Draw an animated arc using sweepAngle and DrawScope.drawArc
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Canvas composable",
+                        pattern = "Canvas\\s*\\(",
+                        hint = "Use the Canvas composable or Modifier.drawBehind to access a DrawScope.",
+                    ),
+                    CodeValidationRule(
+                        name = "Path usage",
+                        pattern = "Path\\s*\\(\\s*\\)|val\\s+\\w+\\s*=\\s*Path\\s*\\(",
+                        hint = "Construct a Path and use moveTo/lineTo/cubicTo to define a custom shape.",
+                    ),
+                    CodeValidationRule(
+                        name = "animateFloatAsState",
+                        pattern = "animateFloatAsState\\s*\\(",
+                        hint = "Animate the arc sweep angle using animateFloatAsState.",
+                    ),
+                    CodeValidationRule(
+                        name = "drawArc or drawPath",
+                        pattern = "drawArc\\s*\\(|drawPath\\s*\\(",
+                        hint = "Issue drawArc or drawPath inside the DrawScope to render the animated shape.",
+                    ),
+                    CodeValidationRule(
+                        name = "size or center usage",
+                        pattern = "size\\.|center\\.",
+                        hint = "Use size.minDimension or center from DrawScope so the drawing scales with the composable.",
+                    ),
+                ),
+                referenceDescription = "A canvas that draws a custom Path shape and an animated arc whose sweep angle increases from 0 to 270 degrees. The drawing scales proportionally with the composable size.",
+            )
         ),
         Challenge(
             id = "cat4_phases_expert",
@@ -576,8 +779,69 @@ internal fun buildCategory4Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 types = listOf(
-                    ValidationType.UnitTest(testClassName = "Cat4StateJuniorTest"),
-                    ValidationType.VisualComparison(expectedComposableName = "Cat4StateJuniorExpected")
+                    ValidationType.UnitTest(
+                        testClassName = "Cat4StateJuniorTest",
+                        codeStub = """
+                            @Composable
+                            fun Counter(
+                                count: Int,
+                                onIncrement: () -> Unit,
+                                modifier: Modifier = Modifier,
+                            ) {
+                                // TODO: Display the current count and a button that calls onIncrement
+                            }
+
+                            @Composable
+                            fun CounterScreen(modifier: Modifier = Modifier) {
+                                var count by remember { mutableStateOf(0) }
+                                // TODO: Hoist state — pass count and onIncrement to Counter
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "stateless Counter composable",
+                                pattern = "fun\\s+Counter\\s*\\(",
+                                hint = "Define a Counter composable that accepts count: Int and onIncrement: () -> Unit.",
+                            ),
+                            CodeValidationRule(
+                                name = "mutableStateOf in CounterScreen",
+                                pattern = "mutableStateOf\\s*\\(\\s*0\\s*\\)",
+                                hint = "Own the state in CounterScreen using remember { mutableStateOf(0) }.",
+                            ),
+                            CodeValidationRule(
+                                name = "remember usage",
+                                pattern = "remember\\s*\\{",
+                                hint = "Wrap mutableStateOf in remember so the state survives recomposition.",
+                            ),
+                            CodeValidationRule(
+                                name = "Button with onClick",
+                                pattern = "Button\\s*\\(\\s*onClick",
+                                hint = "Place a Button in Counter that invokes onIncrement when clicked.",
+                            ),
+                        ),
+                    ),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat4StateJuniorExpected",
+                        codeStub = """
+                            @Composable
+                            fun CounterPreview() {
+                                // TODO: Render CounterScreen inside your app theme for a visual preview
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "CounterScreen rendered",
+                                pattern = "CounterScreen\\s*\\(",
+                                hint = "Call CounterScreen in the preview composable.",
+                            ),
+                            CodeValidationRule(
+                                name = "count displayed as text",
+                                pattern = "Text\\s*\\(",
+                                hint = "Display the count value with a Text composable.",
+                            ),
+                        ),
+                        referenceDescription = "A counter screen with a centered count label and an increment button below it. The count increases by one on each tap.",
+                    )
                 )
             )
         ),
@@ -636,7 +900,73 @@ internal fun buildCategory4Full(): Category = Category(
                 "`collectAsStateWithLifecycle` requires the `androidx.lifecycle:lifecycle-runtime-compose` dependency.",
                 "In ViewModel tests, use `TestDispatcher` and `runTest` to control coroutine execution."
             ),
-            validationType = ValidationType.UnitTest(testClassName = "Cat4StateIntermediateTest")
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat4StateIntermediateTest",
+                codeStub = """
+                    data class LoginUiState(
+                        val email: String = "",
+                        val password: String = "",
+                        val isLoading: Boolean = false,
+                        val error: String? = null,
+                    )
+
+                    @HiltViewModel
+                    class LoginViewModel @Inject constructor(
+                        private val authRepository: AuthRepository,
+                    ) : ViewModel() {
+
+                        private val _uiState = MutableStateFlow(LoginUiState())
+                        val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+
+                        fun onEmailChange(email: String) {
+                            // TODO: Update state with the new email
+                        }
+
+                        fun onPasswordChange(password: String) {
+                            // TODO: Update state with the new password
+                        }
+
+                        fun onLoginClick() {
+                            // TODO: Set isLoading true, call authRepository, handle success/error
+                        }
+                    }
+
+                    @Composable
+                    fun LoginScreen(
+                        viewModel: LoginViewModel = hiltViewModel(),
+                    ) {
+                        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                        // TODO: Render login fields and wire events to ViewModel
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "StateFlow uiState",
+                        pattern = "StateFlow<\\w+UiState>",
+                        hint = "Expose uiState as StateFlow<LoginUiState> via asStateFlow().",
+                    ),
+                    CodeValidationRule(
+                        name = "MutableStateFlow",
+                        pattern = "MutableStateFlow\\s*\\(",
+                        hint = "Back the public StateFlow with a private MutableStateFlow.",
+                    ),
+                    CodeValidationRule(
+                        name = "collectAsStateWithLifecycle",
+                        pattern = "collectAsStateWithLifecycle\\s*\\(",
+                        hint = "Collect the StateFlow in the composable with collectAsStateWithLifecycle(), not collectAsState().",
+                    ),
+                    CodeValidationRule(
+                        name = "_uiState.update usage",
+                        pattern = "_uiState\\.update\\s*\\{",
+                        hint = "Use _uiState.update { it.copy(...) } for atomic, thread-safe state updates.",
+                    ),
+                    CodeValidationRule(
+                        name = "isLoading state handled",
+                        pattern = "isLoading",
+                        hint = "Set isLoading = true at the start of the login operation and false when it completes.",
+                    ),
+                ),
+            )
         ),
         Challenge(
             id = "cat4_state_advanced",
@@ -682,7 +1012,62 @@ internal fun buildCategory4Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 types = listOf(
-                    ValidationType.UnitTest(testClassName = "Cat4StateAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat4StateAdvancedTest",
+                        codeStub = """
+                            @Composable
+                            fun ScrollToTopButton(modifier: Modifier = Modifier) {
+                                val lazyListState = rememberLazyListState()
+                                val showScrollToTop by remember {
+                                    // TODO: Use derivedStateOf to show the button only after 3 items scrolled past
+                                    derivedStateOf { false }
+                                }
+
+                                LaunchedEffect(lazyListState) {
+                                    snapshotFlow { lazyListState.firstVisibleItemIndex }
+                                        .distinctUntilChanged()
+                                        .collect { index ->
+                                            // TODO: Log scroll position to analyticsTracker
+                                        }
+                                }
+
+                                LazyColumn(state = lazyListState, modifier = modifier) {
+                                    // TODO: Render list items
+                                }
+
+                                AnimatedVisibility(visible = showScrollToTop) {
+                                    // TODO: Show scroll-to-top button
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "derivedStateOf",
+                                pattern = "derivedStateOf\\s*\\{",
+                                hint = "Use derivedStateOf to derive a Boolean from firstVisibleItemIndex without recomposing on every scroll pixel.",
+                            ),
+                            CodeValidationRule(
+                                name = "derivedStateOf wrapped in remember",
+                                pattern = "remember\\s*\\{[\\s\\S]*?derivedStateOf",
+                                hint = "Wrap derivedStateOf in remember so the derived state object is not recreated on each recomposition.",
+                            ),
+                            CodeValidationRule(
+                                name = "snapshotFlow",
+                                pattern = "snapshotFlow\\s*\\{",
+                                hint = "Use snapshotFlow inside a LaunchedEffect to observe scroll position as a Flow.",
+                            ),
+                            CodeValidationRule(
+                                name = "distinctUntilChanged",
+                                pattern = "\\.distinctUntilChanged\\s*\\(\\s*\\)",
+                                hint = "Apply distinctUntilChanged to suppress duplicate emissions of the same scroll index.",
+                            ),
+                            CodeValidationRule(
+                                name = "threshold of 3 items",
+                                pattern = ">\\s*[03]|>\\s*=\\s*[13]",
+                                hint = "Show the scroll-to-top button only when firstVisibleItemIndex is greater than 3.",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         questions = listOf(
                             QuizQuestion(
@@ -777,7 +1162,59 @@ internal fun buildCategory4Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 types = listOf(
-                    ValidationType.UnitTest(testClassName = "Cat4StateExpertTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat4StateExpertTest",
+                        codeStub = """
+                            @Composable
+                            fun DataScreen(
+                                resourceId: String,
+                                analyticsTracker: AnalyticsTracker,
+                                modifier: Modifier = Modifier,
+                            ) {
+                                // TODO: Use LaunchedEffect(resourceId) to load data when the composable enters composition
+
+                                // TODO: Use DisposableEffect to register/unregister a SensorEventListener
+
+                                // TODO: Use SideEffect to forward the screen name to analyticsTracker
+
+                                val scope = rememberCoroutineScope()
+                                Button(
+                                    onClick = {
+                                        // TODO: Use scope.launch to perform a save operation
+                                    },
+                                ) {
+                                    Text("Save")
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "LaunchedEffect with key",
+                                pattern = "LaunchedEffect\\s*\\(\\s*\\w",
+                                hint = "Use LaunchedEffect(resourceId) so the effect reruns whenever the resource changes.",
+                            ),
+                            CodeValidationRule(
+                                name = "DisposableEffect with onDispose",
+                                pattern = "DisposableEffect\\s*\\([\\s\\S]*?onDispose\\s*\\{",
+                                hint = "Always include an onDispose block in DisposableEffect to unregister the listener.",
+                            ),
+                            CodeValidationRule(
+                                name = "SideEffect",
+                                pattern = "SideEffect\\s*\\{",
+                                hint = "Use SideEffect to synchronously forward state to non-Compose code after each successful recomposition.",
+                            ),
+                            CodeValidationRule(
+                                name = "rememberCoroutineScope",
+                                pattern = "rememberCoroutineScope\\s*\\(",
+                                hint = "Use rememberCoroutineScope to obtain a scope for user-triggered coroutine launches.",
+                            ),
+                            CodeValidationRule(
+                                name = "scope.launch in onClick",
+                                pattern = "scope\\.launch\\s*\\{",
+                                hint = "Launch the save operation with scope.launch inside the onClick lambda.",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         questions = listOf(
                             QuizQuestion(
@@ -1004,7 +1441,56 @@ internal fun buildCategory4Full(): Category = Category(
                             )
                         )
                     ),
-                    ValidationType.VisualComparison(expectedComposableName = "Cat4RecompIntermediateExpected")
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat4RecompIntermediateExpected",
+                        codeStub = """
+                            @Composable
+                            fun MessageFeed(
+                                messages: List<Message>,
+                                modifier: Modifier = Modifier,
+                            ) {
+                                LazyColumn(modifier = modifier) {
+                                    items(
+                                        items = messages,
+                                        key = { message ->
+                                            // TODO: Return a stable unique key for each message
+                                        },
+                                        contentType = { message ->
+                                            // TODO: Return a content type so same-type items can share compositions
+                                        },
+                                    ) { message ->
+                                        // TODO: Render a stateless MessageRow composable
+                                    }
+                                }
+                            }
+
+                            @Composable
+                            fun MessageRow(
+                                message: Message,
+                                modifier: Modifier = Modifier,
+                            ) {
+                                // TODO: Display the message content
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "LazyColumn with key",
+                                pattern = "key\\s*=\\s*\\{",
+                                hint = "Provide a key lambda to items() using a stable, unique property (e.g. message.id).",
+                            ),
+                            CodeValidationRule(
+                                name = "contentType parameter",
+                                pattern = "contentType\\s*=\\s*\\{",
+                                hint = "Provide a contentType lambda so items with the same structure can reuse compositions.",
+                            ),
+                            CodeValidationRule(
+                                name = "stateless item composable",
+                                pattern = "fun\\s+MessageRow\\s*\\(",
+                                hint = "Extract each item into a stateless composable receiving only its data as parameters.",
+                            ),
+                        ),
+                        referenceDescription = "A scrollable list of message cards. Each card shows the message body and a sender label. The list handles insertions and removals without recomposing unchanged items.",
+                    )
                 )
             )
         ),
@@ -1055,7 +1541,60 @@ internal fun buildCategory4Full(): Category = Category(
                 "A `List<T>` is never considered stable by the Compose compiler; use `kotlinx.collections.immutable.ImmutableList` instead.",
                 "The stability configuration file path is passed via `stabilityConfigurationPath` in the `composeOptions` block."
             ),
-            validationType = ValidationType.UnitTest(testClassName = "Cat4RecompAdvancedTest")
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat4RecompAdvancedTest",
+                codeStub = """
+                    // TODO: Annotate this class so the Compose compiler considers it stable
+                    data class User(
+                        val id: String,
+                        val name: String,
+                        val avatarUrl: String,
+                    )
+
+                    @Composable
+                    fun UserCard(
+                        user: User,
+                        modifier: Modifier = Modifier,
+                    ) {
+                        // TODO: Display user.name and user.avatarUrl
+                        // The composable should be skippable when the same User instance is passed
+                    }
+
+                    @Composable
+                    fun UserList(
+                        users: List<User>,
+                        modifier: Modifier = Modifier,
+                    ) {
+                        LazyColumn(modifier = modifier) {
+                            items(users, key = { it.id }) { user ->
+                                UserCard(user = user)
+                            }
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "@Immutable or @Stable annotation",
+                        pattern = "@Immutable|@Stable",
+                        hint = "Annotate the User data class with @Immutable so the Compose compiler treats it as stable.",
+                    ),
+                    CodeValidationRule(
+                        name = "UserCard composable",
+                        pattern = "fun\\s+UserCard\\s*\\(",
+                        hint = "Define a UserCard composable that accepts a User parameter.",
+                    ),
+                    CodeValidationRule(
+                        name = "User data class",
+                        pattern = "data\\s+class\\s+User\\s*\\(",
+                        hint = "Define User as a data class with only val properties.",
+                    ),
+                    CodeValidationRule(
+                        name = "LazyColumn with stable key",
+                        pattern = "key\\s*=\\s*\\{.*\\.id",
+                        hint = "Use a stable, unique key (user.id) in the LazyColumn items lambda.",
+                    ),
+                ),
+            )
         ),
         Challenge(
             id = "cat4_recomp_expert",

@@ -5,6 +5,7 @@ import com.caiosilva.skillforge.core.model.Challenge
 import com.caiosilva.skillforge.core.model.ChecklistItem
 import com.caiosilva.skillforge.core.model.Difficulty
 import com.caiosilva.skillforge.core.model.QuizQuestion
+import com.caiosilva.skillforge.core.model.CodeValidationRule
 import com.caiosilva.skillforge.core.model.ValidationType
 
 internal fun buildCategory5Full(): Category = Category(
@@ -52,7 +53,54 @@ internal fun buildCategory5Full(): Category = Category(
                 "Set the correct startDestination on the NavHost",
                 "Obtain the NavController with rememberNavController() at the appropriate scope",
             ),
-            validationType = ValidationType.UnitTest("Cat5NavJuniorTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat5NavJuniorTest",
+                codeStub = """
+                    @Composable
+                    fun AppNavHost(modifier: Modifier = Modifier) {
+                        val navController = rememberNavController()
+                        NavHost(
+                            navController = navController,
+                            startDestination = "home",
+                            modifier = modifier,
+                        ) {
+                            composable("home") {
+                                // TODO: Render HomeScreen and provide a way to navigate to "detail"
+                            }
+                            composable("detail") {
+                                // TODO: Render DetailScreen and provide a back action
+                            }
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "rememberNavController",
+                        pattern = "rememberNavController\\s*\\(",
+                        hint = "Create the NavController with rememberNavController() at the NavHost level.",
+                    ),
+                    CodeValidationRule(
+                        name = "NavHost composable",
+                        pattern = "NavHost\\s*\\(",
+                        hint = "Wrap destinations in a NavHost, passing the navController and startDestination.",
+                    ),
+                    CodeValidationRule(
+                        name = "composable destinations registered",
+                        pattern = "composable\\s*\\(\\s*\"",
+                        hint = "Register each screen with composable(\"route\") { ... } inside the NavHost builder.",
+                    ),
+                    CodeValidationRule(
+                        name = "navigate call",
+                        pattern = "navController\\.navigate\\s*\\(",
+                        hint = "Navigate forward using navController.navigate(\"destination_route\").",
+                    ),
+                    CodeValidationRule(
+                        name = "popBackStack call",
+                        pattern = "navController\\.popBackStack\\s*\\(",
+                        hint = "Go back using navController.popBackStack() in the back action handler.",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Call rememberNavController() inside the composable that hosts NavHost",
                 "Route strings must exactly match between composable() registration and navigate() calls",
@@ -104,7 +152,61 @@ internal fun buildCategory5Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat5NavIntermediateTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat5NavIntermediateTest",
+                        codeStub = """
+                            @Serializable
+                            object HomeRoute
+
+                            @Serializable
+                            data class DetailRoute(val itemId: Int, val label: String)
+
+                            @Composable
+                            fun TypeSafeNavHost(modifier: Modifier = Modifier) {
+                                val navController = rememberNavController()
+                                NavHost(
+                                    navController = navController,
+                                    startDestination = HomeRoute,
+                                    modifier = modifier,
+                                ) {
+                                    composable<HomeRoute> {
+                                        // TODO: Render HomeScreen and navigate to DetailRoute on item tap
+                                    }
+                                    composable<DetailRoute> { backStackEntry ->
+                                        val route = backStackEntry.toRoute<DetailRoute>()
+                                        // TODO: Render DetailScreen using route.itemId and route.label
+                                    }
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "@Serializable on route types",
+                                pattern = "@Serializable",
+                                hint = "Annotate each route class or object with @Serializable from kotlinx.serialization.",
+                            ),
+                            CodeValidationRule(
+                                name = "composable<RouteType> registration",
+                                pattern = "composable<\\w+>",
+                                hint = "Register destinations using the composable<RouteType> generic overload.",
+                            ),
+                            CodeValidationRule(
+                                name = "toRoute<T>() argument extraction",
+                                pattern = "\\.toRoute<\\w+>\\s*\\(",
+                                hint = "Deserialize route arguments with backStackEntry.toRoute<RouteType>().",
+                            ),
+                            CodeValidationRule(
+                                name = "non-String argument type",
+                                pattern = "val\\s+\\w+\\s*:\\s*(Int|Boolean|Long|Float)",
+                                hint = "Include at least one non-String argument (Int, Boolean, etc.) in the route data class.",
+                            ),
+                            CodeValidationRule(
+                                name = "navigate with route instance",
+                                pattern = "navigate\\s*\\(\\s*\\w+Route\\s*\\(|navigate\\s*\\(\\s*\\w+Route\\s*\\)",
+                                hint = "Pass a route instance to navController.navigate() instead of a raw string.",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -202,8 +304,100 @@ internal fun buildCategory5Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat5NavAdvancedTest"),
-                    ValidationType.VisualComparison("Cat5NavAdvancedExpected"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat5NavAdvancedTest",
+                        codeStub = """
+                            @Serializable
+                            object AuthGraph
+
+                            @Serializable
+                            object LoginRoute
+
+                            @Serializable
+                            object RegisterRoute
+
+                            @Serializable
+                            object HomeRoute
+
+                            @Composable
+                            fun NestedNavHost(modifier: Modifier = Modifier) {
+                                val navController = rememberNavController()
+                                NavHost(
+                                    navController = navController,
+                                    startDestination = AuthGraph,
+                                    modifier = modifier,
+                                ) {
+                                    navigation<AuthGraph>(startDestination = LoginRoute) {
+                                        composable<LoginRoute>(
+                                            enterTransition = { /* TODO: slide in from right */ null },
+                                            exitTransition = { /* TODO: slide out to left */ null },
+                                        ) {
+                                            // TODO: Render LoginScreen
+                                        }
+                                        composable<RegisterRoute> {
+                                            // TODO: Render RegisterScreen
+                                        }
+                                    }
+                                    composable<HomeRoute>(
+                                        enterTransition = { /* TODO: slide in from right */ null },
+                                        popExitTransition = { /* TODO: slide out to right on back */ null },
+                                    ) {
+                                        // TODO: Render HomeScreen
+                                    }
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "nested navigation block",
+                                pattern = "navigation<\\w+>\\s*\\(",
+                                hint = "Define a nested graph with navigation<GraphRoute>(startDestination = ...) { ... }.",
+                            ),
+                            CodeValidationRule(
+                                name = "enter and exit transitions",
+                                pattern = "enterTransition|exitTransition",
+                                hint = "Apply enterTransition and exitTransition to at least one composable destination.",
+                            ),
+                            CodeValidationRule(
+                                name = "pop transitions defined",
+                                pattern = "popEnterTransition|popExitTransition",
+                                hint = "Define popEnterTransition and/or popExitTransition to reverse animations on back navigation.",
+                            ),
+                            CodeValidationRule(
+                                name = "slideInHorizontally or slideOutHorizontally",
+                                pattern = "slideInHorizontally|slideOutHorizontally",
+                                hint = "Use slideInHorizontally/slideOutHorizontally for horizontal slide transitions.",
+                            ),
+                            CodeValidationRule(
+                                name = "popUpTo usage",
+                                pattern = "popUpTo\\s*\\(",
+                                hint = "Use popUpTo(HomeRoute) { inclusive = true/false } to control the back stack when navigating to home.",
+                            ),
+                        ),
+                    ),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat5NavAdvancedExpected",
+                        codeStub = """
+                            @Composable
+                            fun NavTransitionPreview() {
+                                // TODO: Render the NestedNavHost inside your app theme
+                                // The preview should show the initial LoginRoute screen
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "NestedNavHost rendered",
+                                pattern = "NestedNavHost\\s*\\(|NavHost\\s*\\(",
+                                hint = "Render the NavHost in the preview to visualize the initial screen.",
+                            ),
+                            CodeValidationRule(
+                                name = "theme wrapper",
+                                pattern = "MaterialTheme\\s*\\(|AppTheme\\s*\\(",
+                                hint = "Wrap the preview content in your app theme so Material components render correctly.",
+                            ),
+                        ),
+                        referenceDescription = "The login screen displayed as the start destination inside a nested auth graph. The screen shows an email field, a password field, and a login button with Material 3 styling.",
+                    ),
                 )
             ),
             hints = listOf(
@@ -276,7 +470,76 @@ internal fun buildCategory5Full(): Category = Category(
                 "Display a Snackbar using SnackbarHostState and rememberCoroutineScope",
                 "Apply innerPadding correctly so content is not obscured",
             ),
-            validationType = ValidationType.VisualComparison("Cat5M3JuniorExpected"),
+            validationType = ValidationType.VisualComparison(
+                expectedComposableName = "Cat5M3JuniorExpected",
+                codeStub = """
+                    @Composable
+                    fun MainScaffold(modifier: Modifier = Modifier) {
+                        val snackbarHostState = remember { SnackbarHostState() }
+                        val scope = rememberCoroutineScope()
+
+                        Scaffold(
+                            modifier = modifier,
+                            topBar = {
+                                // TODO: Add TopAppBar with title and at least one action icon
+                            },
+                            bottomBar = {
+                                // TODO: Add NavigationBar with at least two NavigationBarItems
+                            },
+                            floatingActionButton = {
+                                // TODO: Add FloatingActionButton
+                            },
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                        ) { innerPadding ->
+                            Box(modifier = Modifier.padding(innerPadding)) {
+                                // TODO: Screen content goes here
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Action completed")
+                                        }
+                                    },
+                                ) {
+                                    Text("Show Snackbar")
+                                }
+                            }
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Scaffold composable",
+                        pattern = "Scaffold\\s*\\(",
+                        hint = "Use the Material 3 Scaffold composable from androidx.compose.material3.",
+                    ),
+                    CodeValidationRule(
+                        name = "TopAppBar in topBar slot",
+                        pattern = "TopAppBar\\s*\\(",
+                        hint = "Provide a TopAppBar in the Scaffold's topBar parameter.",
+                    ),
+                    CodeValidationRule(
+                        name = "NavigationBar with items",
+                        pattern = "NavigationBar\\s*\\{",
+                        hint = "Add a NavigationBar with at least two NavigationBarItems in the bottomBar slot.",
+                    ),
+                    CodeValidationRule(
+                        name = "FloatingActionButton",
+                        pattern = "FloatingActionButton\\s*\\(",
+                        hint = "Add a FloatingActionButton in the floatingActionButton slot.",
+                    ),
+                    CodeValidationRule(
+                        name = "innerPadding applied",
+                        pattern = "Modifier\\.padding\\s*\\(\\s*innerPadding",
+                        hint = "Apply innerPadding with Modifier.padding(innerPadding) to the content so it is not obscured by bars.",
+                    ),
+                    CodeValidationRule(
+                        name = "SnackbarHostState.showSnackbar",
+                        pattern = "showSnackbar\\s*\\(",
+                        hint = "Call snackbarHostState.showSnackbar() inside a coroutine scope to show the snackbar.",
+                    ),
+                ),
+                referenceDescription = "A full-screen Scaffold with a TopAppBar (title + settings icon), a bottom NavigationBar (Home and Profile items), a FloatingActionButton (plus icon), and a centered button that triggers a Snackbar at the bottom of the screen.",
+            ),
             hints = listOf(
                 "Import material3 components, not the older material2 ones — TopAppBar lives in androidx.compose.material3",
                 "SnackbarHostState.showSnackbar() is a suspend function; call it inside launch {}",
@@ -327,7 +590,58 @@ internal fun buildCategory5Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.VisualComparison("Cat5M3IntermediateExpected"),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat5M3IntermediateExpected",
+                        codeStub = """
+                            @Composable
+                            fun AppTheme(
+                                darkTheme: Boolean = isSystemInDarkTheme(),
+                                content: @Composable () -> Unit,
+                            ) {
+                                val colorScheme = when {
+                                    // TODO: Gate dynamic color behind Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                                    // TODO: Return dynamicDarkColorScheme(context) or dynamicLightColorScheme(context)
+                                    darkTheme -> darkColorScheme()
+                                    else -> lightColorScheme()
+                                }
+                                MaterialTheme(
+                                    colorScheme = colorScheme,
+                                    content = content,
+                                )
+                            }
+
+                            @Composable
+                            fun ColorRolesPreview() {
+                                AppTheme {
+                                    // TODO: Display at least four color role swatches:
+                                    // primary, secondary, background, surface
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "SDK_INT version check",
+                                pattern = "Build\\.VERSION\\.SDK_INT\\s*>=\\s*Build\\.VERSION_CODES\\.S",
+                                hint = "Gate dynamic color behind Build.VERSION.SDK_INT >= Build.VERSION_CODES.S.",
+                            ),
+                            CodeValidationRule(
+                                name = "dynamicLightColorScheme call",
+                                pattern = "dynamicLightColorScheme\\s*\\(",
+                                hint = "Call dynamicLightColorScheme(LocalContext.current) for the light dynamic scheme.",
+                            ),
+                            CodeValidationRule(
+                                name = "dynamicDarkColorScheme call",
+                                pattern = "dynamicDarkColorScheme\\s*\\(",
+                                hint = "Call dynamicDarkColorScheme(LocalContext.current) for the dark dynamic scheme.",
+                            ),
+                            CodeValidationRule(
+                                name = "isSystemInDarkTheme",
+                                pattern = "isSystemInDarkTheme\\s*\\(",
+                                hint = "Use isSystemInDarkTheme() to detect the system dark mode preference.",
+                            ),
+                        ),
+                        referenceDescription = "Four color role swatches displayed as rounded rectangles — primary (purple/teal on API 31+), secondary, background, and surface — each labeled with the role name. The colors shift between light and dark themes.",
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -439,7 +753,79 @@ internal fun buildCategory5Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.VisualComparison("Cat5M3AdvancedExpected"),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat5M3AdvancedExpected",
+                        codeStub = """
+                            data class ExtendedColors(
+                                val warning: Color,
+                                val success: Color,
+                            )
+
+                            val LocalExtendedColors = staticCompositionLocalOf {
+                                ExtendedColors(
+                                    warning = Color.Unspecified,
+                                    success = Color.Unspecified,
+                                )
+                            }
+
+                            // TODO: Define AppTypography with at least 3 TextStyle overrides
+                            val AppTypography = Typography()
+
+                            // TODO: Define AppShapes with small, medium, and large overridden
+                            val AppShapes = Shapes()
+
+                            @Composable
+                            fun AppTheme(content: @Composable () -> Unit) {
+                                CompositionLocalProvider(
+                                    LocalExtendedColors provides ExtendedColors(
+                                        warning = Color(0xFFFF9800),
+                                        success = Color(0xFF4CAF50),
+                                    ),
+                                ) {
+                                    MaterialTheme(
+                                        typography = AppTypography,
+                                        shapes = AppShapes,
+                                        content = content,
+                                    )
+                                }
+                            }
+
+                            @Composable
+                            fun ThemeTokenPreview() {
+                                AppTheme {
+                                    // TODO: Consume LocalExtendedColors.current.warning and .success in UI
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "custom Typography defined",
+                                pattern = "Typography\\s*\\(",
+                                hint = "Define AppTypography using Typography() and override at least three text styles.",
+                            ),
+                            CodeValidationRule(
+                                name = "custom Shapes defined",
+                                pattern = "Shapes\\s*\\(",
+                                hint = "Define AppShapes using Shapes() and override small, medium, and large.",
+                            ),
+                            CodeValidationRule(
+                                name = "staticCompositionLocalOf for extended colors",
+                                pattern = "staticCompositionLocalOf\\s*\\{",
+                                hint = "Use staticCompositionLocalOf for design tokens that do not change at runtime.",
+                            ),
+                            CodeValidationRule(
+                                name = "CompositionLocalProvider wrapping MaterialTheme",
+                                pattern = "CompositionLocalProvider\\s*\\(",
+                                hint = "Wrap MaterialTheme in CompositionLocalProvider to supply extended tokens.",
+                            ),
+                            CodeValidationRule(
+                                name = "LocalExtendedColors.current consumed",
+                                pattern = "LocalExtendedColors\\.current",
+                                hint = "Read extended color tokens with LocalExtendedColors.current inside a composable.",
+                            ),
+                        ),
+                        referenceDescription = "A theme preview showing three text samples in a custom font family (different weights), several rounded shapes, and two colored status badges demonstrating the extended warning (amber) and success (green) tokens.",
+                    ),
                     ValidationType.Checklist(
                         listOf(
                             ChecklistItem(
@@ -515,7 +901,72 @@ internal fun buildCategory5Full(): Category = Category(
                 "Use AnimatedVisibility to show and hide a composable with enter/exit transitions",
                 "Provide a label string to each animate*AsState call",
             ),
-            validationType = ValidationType.VisualComparison("Cat5AnimJuniorExpected"),
+            validationType = ValidationType.VisualComparison(
+                expectedComposableName = "Cat5AnimJuniorExpected",
+                codeStub = """
+                    @Composable
+                    fun ExpandableCard(modifier: Modifier = Modifier) {
+                        var expanded by remember { mutableStateOf(false) }
+
+                        val cardSize by animateDpAsState(
+                            targetValue = if (expanded) 200.dp else 80.dp,
+                            label = "card_size",
+                        )
+                        val alpha by animateFloatAsState(
+                            targetValue = if (expanded) 1f else 0.5f,
+                            label = "card_alpha",
+                        )
+                        val backgroundColor by animateColorAsState(
+                            targetValue = if (expanded) Color.Blue else Color.Gray,
+                            label = "card_bg",
+                        )
+
+                        Card(
+                            modifier = modifier
+                                .size(cardSize)
+                                .clickable { expanded = !expanded },
+                        ) {
+                            // TODO: Card content
+                        }
+
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically(),
+                        ) {
+                            // TODO: Expanded content shown when card is open
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "animateDpAsState with label",
+                        pattern = "animateDpAsState\\s*\\([\\s\\S]*?label\\s*=",
+                        hint = "Use animateDpAsState with a label string for tooling support.",
+                    ),
+                    CodeValidationRule(
+                        name = "animateFloatAsState with label",
+                        pattern = "animateFloatAsState\\s*\\([\\s\\S]*?label\\s*=",
+                        hint = "Use animateFloatAsState with a label string to animate alpha or scale.",
+                    ),
+                    CodeValidationRule(
+                        name = "animateColorAsState with label",
+                        pattern = "animateColorAsState\\s*\\([\\s\\S]*?label\\s*=",
+                        hint = "Use animateColorAsState with a label to animate background or text color.",
+                    ),
+                    CodeValidationRule(
+                        name = "AnimatedVisibility with enter/exit",
+                        pattern = "AnimatedVisibility\\s*\\([\\s\\S]*?enter\\s*=",
+                        hint = "Use AnimatedVisibility with explicit enter and exit transition specs.",
+                    ),
+                    CodeValidationRule(
+                        name = "combined transitions with +",
+                        pattern = "fadeIn\\s*\\(\\s*\\)\\s*\\+|fadeOut\\s*\\(\\s*\\)\\s*\\+",
+                        hint = "Combine enter/exit transitions with the + operator, e.g. fadeIn() + expandVertically().",
+                    ),
+                ),
+                referenceDescription = "An expandable card that animates between a small collapsed state and a tall expanded state. The card's size, alpha, and background color all animate smoothly. A separate content area fades and expands into view when the card is tapped.",
+            ),
             hints = listOf(
                 "All animate*AsState functions return a State<T> — use the by delegate to read the value directly",
                 "Combine AnimatedVisibility enter transitions with the + operator: fadeIn() + expandVertically()",
@@ -573,7 +1024,81 @@ internal fun buildCategory5Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.VisualComparison("Cat5AnimIntermediateExpected"),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat5AnimIntermediateExpected",
+                        codeStub = """
+                            enum class BoxState { Collapsed, Expanded }
+
+                            @Composable
+                            fun TransitionBox(modifier: Modifier = Modifier) {
+                                var boxState by remember { mutableStateOf(BoxState.Collapsed) }
+                                val transition = updateTransition(
+                                    targetState = boxState,
+                                    label = "box_transition",
+                                )
+
+                                val size by transition.animateDp(
+                                    transitionSpec = { tween(300) },
+                                    label = "size",
+                                ) { state ->
+                                    when (state) {
+                                        BoxState.Collapsed -> 64.dp
+                                        BoxState.Expanded -> 200.dp
+                                    }
+                                }
+
+                                val color by transition.animateColor(
+                                    transitionSpec = { spring() },
+                                    label = "color",
+                                ) { state ->
+                                    when (state) {
+                                        BoxState.Collapsed -> MaterialTheme.colorScheme.primary
+                                        BoxState.Expanded -> MaterialTheme.colorScheme.tertiary
+                                    }
+                                }
+
+                                Box(
+                                    modifier = modifier
+                                        .size(size)
+                                        .background(color)
+                                        .clickable {
+                                            boxState = when (boxState) {
+                                                BoxState.Collapsed -> BoxState.Expanded
+                                                BoxState.Expanded -> BoxState.Collapsed
+                                            }
+                                        },
+                                )
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "updateTransition call",
+                                pattern = "updateTransition\\s*\\(",
+                                hint = "Use updateTransition(targetState = ..., label = ...) to create a coordinated transition.",
+                            ),
+                            CodeValidationRule(
+                                name = "transition.animateDp",
+                                pattern = "transition\\.animateDp\\s*\\(",
+                                hint = "Animate the size with transition.animateDp { state -> ... }.",
+                            ),
+                            CodeValidationRule(
+                                name = "transition.animateColor",
+                                pattern = "transition\\.animateColor\\s*\\(",
+                                hint = "Animate the color with transition.animateColor { state -> ... }.",
+                            ),
+                            CodeValidationRule(
+                                name = "different transitionSpec per child",
+                                pattern = "transitionSpec\\s*=\\s*\\{",
+                                hint = "Provide a transitionSpec lambda on at least two children to give them different timing.",
+                            ),
+                            CodeValidationRule(
+                                name = "MutableTransitionState used",
+                                pattern = "MutableTransitionState\\s*\\(",
+                                hint = "Use MutableTransitionState to control the initial and target state independently.",
+                            ),
+                        ),
+                        referenceDescription = "A colored box that smoothly transitions between a small collapsed state (64dp, primary color) and a large expanded state (200dp, tertiary color) when tapped. The size uses a tween and the color uses a spring for different timing.",
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -677,8 +1202,96 @@ internal fun buildCategory5Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.VisualComparison("Cat5AnimAdvancedExpected"),
-                    ValidationType.UnitTest("Cat5AnimAdvancedTest"),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat5AnimAdvancedExpected",
+                        codeStub = """
+                            @Composable
+                            fun SwipeablCard(modifier: Modifier = Modifier) {
+                                val offsetX = remember { Animatable(0f) }
+                                val coroutineScope = rememberCoroutineScope()
+
+                                Box(
+                                    modifier = modifier
+                                        .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                                        .pointerInput(Unit) {
+                                            detectDragGestures(
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    coroutineScope.launch {
+                                                        // TODO: Use snapTo to follow the pointer
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    coroutineScope.launch {
+                                                        // TODO: Fling if fast, snap back if slow
+                                                    }
+                                                },
+                                            )
+                                        },
+                                ) {
+                                    // TODO: Card content
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "Animatable used",
+                                pattern = "Animatable\\s*\\(",
+                                hint = "Create an Animatable(0f) to hold the horizontal offset.",
+                            ),
+                            CodeValidationRule(
+                                name = "Modifier.offset with IntOffset",
+                                pattern = "\\.offset\\s*\\{\\s*IntOffset",
+                                hint = "Apply the offset using Modifier.offset { IntOffset(offsetX.value.roundToInt(), 0) }.",
+                            ),
+                            CodeValidationRule(
+                                name = "detectDragGestures",
+                                pattern = "detectDragGestures\\s*\\(",
+                                hint = "Use Modifier.pointerInput with detectDragGestures to capture drag events.",
+                            ),
+                            CodeValidationRule(
+                                name = "snapTo inside onDrag",
+                                pattern = "\\.snapTo\\s*\\(",
+                                hint = "Call offsetX.snapTo() during drag to follow the pointer without animation.",
+                            ),
+                            CodeValidationRule(
+                                name = "animateTo with spring or tween",
+                                pattern = "\\.animateTo\\s*\\(",
+                                hint = "Call offsetX.animateTo(0f, spring(...)) to snap back when the drag ends below the threshold.",
+                            ),
+                        ),
+                        referenceDescription = "A draggable card that follows the finger horizontally. Releasing with a small drag snaps back to center with a spring. Releasing with a fast fling causes the card to fly off screen in the direction of the gesture.",
+                    ),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat5AnimAdvancedTest",
+                        codeStub = """
+                            @Composable
+                            fun SwipeableCardTest() {
+                                // TODO: Render SwipeablCard inside a test harness
+                                // Verify that:
+                                // - Dragging less than the threshold causes snap-back to 0
+                                // - Dragging beyond the threshold causes fly-off animation
+                                // - VelocityTracker feeds velocity into animateDecay
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "VelocityTracker used",
+                                pattern = "VelocityTracker\\s*\\(",
+                                hint = "Create a VelocityTracker and call addPointerInputChange() to track gesture velocity.",
+                            ),
+                            CodeValidationRule(
+                                name = "animateDecay call",
+                                pattern = "\\.animateDecay\\s*\\(",
+                                hint = "Pass the captured velocity to Animatable.animateDecay() for realistic fling behavior.",
+                            ),
+                            CodeValidationRule(
+                                name = "threshold check before fling or snap",
+                                pattern = "abs\\s*\\(|kotlin\\.math\\.abs",
+                                hint = "Check abs(offsetX.value) against a threshold to decide whether to fling or snap back.",
+                            ),
+                        ),
+                    ),
                 )
             ),
             hints = listOf(
@@ -744,8 +1357,85 @@ internal fun buildCategory5Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat5AnimExpertTest"),
-                    ValidationType.VisualComparison("Cat5AnimExpertExpected"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat5AnimExpertTest",
+                        codeStub = """
+                            data class Rgb(val r: Float, val g: Float, val b: Float)
+
+                            val RgbConverter: TwoWayConverter<Rgb, AnimationVector3D> = TwoWayConverter(
+                                convertToVector = { AnimationVector3D(it.r, it.g, it.b) },
+                                convertFromVector = { Rgb(it.v1, it.v2, it.v3) },
+                            )
+
+                            @Composable
+                            fun RgbAnimationScreen(modifier: Modifier = Modifier) {
+                                val color = remember { Animatable(Rgb(1f, 0f, 0f), RgbConverter) }
+
+                                LaunchedEffect(Unit) {
+                                    // TODO: Animate from red to blue using tween(1000)
+                                    // TODO: Then animate with keyframes spec
+                                    // TODO: Then use repeatable with RepeatMode.Reverse for ping-pong
+                                }
+
+                                Box(
+                                    modifier = modifier
+                                        .background(
+                                            Color(color.value.r, color.value.g, color.value.b),
+                                        ),
+                                )
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "TwoWayConverter defined",
+                                pattern = "TwoWayConverter\\s*<",
+                                hint = "Define a TwoWayConverter with convertToVector and convertFromVector lambdas.",
+                            ),
+                            CodeValidationRule(
+                                name = "Animatable with custom converter",
+                                pattern = "Animatable\\s*\\([\\s\\S]*?RgbConverter|Animatable\\s*\\([\\s\\S]*?TwoWayConverter",
+                                hint = "Pass the custom TwoWayConverter as the second argument to Animatable.",
+                            ),
+                            CodeValidationRule(
+                                name = "tween AnimationSpec",
+                                pattern = "tween\\s*\\(",
+                                hint = "Use tween(durationMillis = ...) for time-based interpolation.",
+                            ),
+                            CodeValidationRule(
+                                name = "keyframes AnimationSpec",
+                                pattern = "keyframes\\s*\\{",
+                                hint = "Use the keyframes { durationMillis = ...; value at time } DSL for explicit value snapshots.",
+                            ),
+                            CodeValidationRule(
+                                name = "repeatable with RepeatMode.Reverse",
+                                pattern = "RepeatMode\\.Reverse",
+                                hint = "Use repeatable(iterations, animation, RepeatMode.Reverse) for a ping-pong loop.",
+                            ),
+                        ),
+                    ),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat5AnimExpertExpected",
+                        codeStub = """
+                            @Composable
+                            fun RgbAnimationPreview() {
+                                // TODO: Render RgbAnimationScreen inside a fixed-size Box
+                                // The background color should animate continuously between two colors
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "RgbAnimationScreen rendered",
+                                pattern = "RgbAnimationScreen\\s*\\(",
+                                hint = "Render the RgbAnimationScreen composable in the preview.",
+                            ),
+                            CodeValidationRule(
+                                name = "Box or Surface with size",
+                                pattern = "Box\\s*\\(|Surface\\s*\\(",
+                                hint = "Wrap the animation in a Box with a fixed size so the color fill is visible.",
+                            ),
+                        ),
+                        referenceDescription = "A full-screen colored rectangle that smoothly ping-pongs between two RGB colors using a custom TwoWayConverter. The transition uses a keyframes spec with distinct midpoints.",
+                    ),
                 )
             ),
             hints = listOf(

@@ -15,6 +15,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,37 +26,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.caiosilva.skillforge.core.model.CriterionResult
 import com.caiosilva.skillforge.core.model.ValidationResult
+import com.caiosilva.skillforge.core.model.ValidationType
 
 @Composable
 fun ResultsTab(
     validationResult: ValidationResult?,
+    validationType: ValidationType,
     modifier: Modifier = Modifier,
 ) {
     if (validationResult == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "Complete the challenge and tap Validate to see results.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        EmptyResultsState(
+            validationType = validationType,
+            modifier = modifier,
+        )
         return
     }
 
@@ -74,6 +65,49 @@ fun ResultsTab(
             CriterionCard(criterion = criterion)
         }
     }
+}
+
+@Composable
+private fun EmptyResultsState(
+    validationType: ValidationType,
+    modifier: Modifier = Modifier,
+) {
+    val (icon, message) = emptyStateContent(validationType)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private fun emptyStateContent(type: ValidationType): Pair<ImageVector, String> = when (type) {
+    is ValidationType.UnitTest -> Icons.Filled.Code to
+        "Write your implementation in the code editor on the Challenge tab, then tap Validate."
+    is ValidationType.VisualComparison -> Icons.Filled.Code to
+        "Implement the Composable in the code editor on the Challenge tab, then tap Validate to check your solution."
+    is ValidationType.Quiz -> Icons.Filled.Quiz to
+        "Answer the quiz questions on the Quiz tab, then go to the Challenge tab and tap Validate."
+    is ValidationType.Checklist -> Icons.Filled.Checklist to
+        "Complete all checklist items on the Challenge tab, then tap Validate."
+    is ValidationType.Combined -> Icons.Outlined.PlayArrow to
+        "Complete all sections (code, quiz, checklist) as applicable, then tap Validate on the Challenge tab."
 }
 
 @Composable

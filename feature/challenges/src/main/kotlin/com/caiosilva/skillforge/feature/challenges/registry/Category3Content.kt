@@ -3,6 +3,7 @@ package com.caiosilva.skillforge.feature.challenges.registry
 import com.caiosilva.skillforge.core.model.Category
 import com.caiosilva.skillforge.core.model.Challenge
 import com.caiosilva.skillforge.core.model.ChecklistItem
+import com.caiosilva.skillforge.core.model.CodeValidationRule
 import com.caiosilva.skillforge.core.model.Difficulty
 import com.caiosilva.skillforge.core.model.QuizQuestion
 import com.caiosilva.skillforge.core.model.ValidationType
@@ -48,6 +49,63 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3BgJuniorTest",
+                codeStub = """
+                    import androidx.lifecycle.ViewModel
+                    import androidx.lifecycle.viewModelScope
+                    import kotlinx.coroutines.Dispatchers
+                    import kotlinx.coroutines.flow.MutableStateFlow
+                    import kotlinx.coroutines.flow.StateFlow
+                    import kotlinx.coroutines.launch
+                    import kotlinx.coroutines.withContext
+
+                    sealed interface UiState {
+                        data object Loading : UiState
+                        data class Success(val data: String) : UiState
+                        data class Error(val message: String) : UiState
+                    }
+
+                    class MyViewModel(
+                        private val repository: MyRepository,
+                    ) : ViewModel() {
+
+                        private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
+                        val uiState: StateFlow<UiState> = _uiState
+
+                        fun loadData() {
+                            viewModelScope.launch {
+                                // TODO: call repository.fetchData() on IO dispatcher
+                                // TODO: update _uiState with Success or Error
+                            }
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "ViewModel subclass",
+                        pattern = "class\\s+\\w+\\s*\\([^)]*\\)\\s*:\\s*ViewModel\\s*\\(\\s*\\)",
+                        hint = "Your class must extend ViewModel().",
+                    ),
+                    CodeValidationRule(
+                        name = "viewModelScope.launch",
+                        pattern = "viewModelScope\\.launch",
+                        hint = "Use viewModelScope.launch to start the coroutine so it is cancelled when the ViewModel is cleared.",
+                    ),
+                    CodeValidationRule(
+                        name = "Dispatchers.IO usage",
+                        pattern = "Dispatchers\\.IO",
+                        hint = "Switch to Dispatchers.IO for the network or database call using withContext(Dispatchers.IO).",
+                    ),
+                    CodeValidationRule(
+                        name = "StateFlow exposed",
+                        pattern = "StateFlow<",
+                        hint = "Expose the UI state as a StateFlow<UiState> so collectors always receive the latest value.",
+                    ),
+                    CodeValidationRule(
+                        name = "Error state emitted",
+                        pattern = "UiState\\.Error|Error\\s*\\(",
+                        hint = "Catch exceptions and emit an Error state so the UI can display error feedback.",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Use viewModelScope.launch for fire-and-forget work",
@@ -190,6 +248,75 @@ internal fun buildCategory3Full(): Category = Category(
                 types = listOf(
                     ValidationType.UnitTest(
                         testClassName = "Cat3BgAdvancedTest",
+                        codeStub = """
+                            // IDownloadService.aidl  (place in src/main/aidl/<package>/)
+                            // interface IDownloadService {
+                            //     void startDownload(String url);
+                            //     int getProgress();
+                            // }
+
+                            import android.app.Service
+                            import android.content.ComponentName
+                            import android.content.Intent
+                            import android.content.ServiceConnection
+                            import android.os.IBinder
+
+                            class DownloadService : Service() {
+
+                                private val binder = object : IDownloadService.Stub() {
+                                    override fun startDownload(url: String?) {
+                                        // TODO: implement download logic
+                                    }
+                                    override fun getProgress(): Int {
+                                        // TODO: return current progress
+                                        return 0
+                                    }
+                                }
+
+                                override fun onBind(intent: Intent): IBinder = binder
+                            }
+
+                            // In your Activity:
+                            // private var service: IDownloadService? = null
+                            // private val connection = object : ServiceConnection {
+                            //     override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                            //         service = IDownloadService.Stub.asInterface(binder)
+                            //     }
+                            //     override fun onServiceDisconnected(name: ComponentName) { service = null }
+                            // }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "AIDL interface defined",
+                                pattern = "IDownloadService",
+                                hint = "Define an AIDL interface named IDownloadService (or equivalent) with at least two methods.",
+                            ),
+                            CodeValidationRule(
+                                name = "Stub implementation",
+                                pattern = "\\.Stub\\(\\)",
+                                hint = "Implement the generated Stub class inside your Service and return it from onBind.",
+                            ),
+                            CodeValidationRule(
+                                name = "onBind returns binder",
+                                pattern = "override\\s+fun\\s+onBind",
+                                hint = "Override onBind and return the Stub implementation as IBinder.",
+                            ),
+                            CodeValidationRule(
+                                name = "ServiceConnection implemented",
+                                pattern = "ServiceConnection",
+                                hint = "Create a ServiceConnection to receive the IBinder when the client binds to the service.",
+                            ),
+                            CodeValidationRule(
+                                name = "Stub.asInterface used",
+                                pattern = "Stub\\.asInterface",
+                                hint = "Cast the IBinder to your AIDL interface with IDownloadService.Stub.asInterface(binder).",
+                            ),
+                            CodeValidationRule(
+                                name = "unbindService called",
+                                pattern = "unbindService",
+                                hint = "Call unbindService(connection) in onStop to prevent connection leaks.",
+                            ),
+                        ),
                     ),
                     ValidationType.Quiz(
                         questions = listOf(
@@ -361,6 +488,57 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3CoroutinesJuniorTest",
+                codeStub = """
+                    import kotlinx.coroutines.Dispatchers
+                    import kotlinx.coroutines.async
+                    import kotlinx.coroutines.coroutineScope
+                    import kotlinx.coroutines.withContext
+
+                    suspend fun saveItem(item: Item) {
+                        // TODO: use launch (fire-and-forget) inside a viewModelScope to save to the database
+                    }
+
+                    suspend fun fetchUserAndPosts(userId: Int): Pair<User, List<Post>> = coroutineScope {
+                        // TODO: use async to fetch user and posts concurrently, then await both
+                        val deferredUser = async { TODO() }
+                        val deferredPosts = async { TODO() }
+                        Pair(deferredUser.await(), deferredPosts.await())
+                    }
+
+                    suspend fun readFromDisk(): String {
+                        // TODO: use withContext(Dispatchers.IO) to read from disk off the main thread
+                        return withContext(Dispatchers.IO) {
+                            TODO()
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "launch for fire-and-forget",
+                        pattern = "\\.launch\\s*\\{",
+                        hint = "Use viewModelScope.launch { } for fire-and-forget operations that do not return a value.",
+                    ),
+                    CodeValidationRule(
+                        name = "async used for concurrent work",
+                        pattern = "\\basync\\s*\\{",
+                        hint = "Use async { } to start concurrent operations and call .await() to retrieve each result.",
+                    ),
+                    CodeValidationRule(
+                        name = "await called on Deferred",
+                        pattern = "\\.await\\(\\)",
+                        hint = "Call .await() on each Deferred to suspend until the concurrent result is ready.",
+                    ),
+                    CodeValidationRule(
+                        name = "withContext for dispatcher switch",
+                        pattern = "withContext\\s*\\(",
+                        hint = "Use withContext(Dispatchers.IO) to move blocking I/O work off the main thread.",
+                    ),
+                    CodeValidationRule(
+                        name = "Dispatchers.IO specified",
+                        pattern = "Dispatchers\\.IO",
+                        hint = "Pass Dispatchers.IO to withContext for database or file I/O operations.",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Wrap async blocks inside a coroutineScope to ensure structured concurrency",
@@ -412,6 +590,78 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3CoroutinesIntermediateTest",
+                codeStub = """
+                    import androidx.lifecycle.ViewModel
+                    import androidx.lifecycle.viewModelScope
+                    import kotlinx.coroutines.flow.Flow
+                    import kotlinx.coroutines.flow.MutableStateFlow
+                    import kotlinx.coroutines.flow.StateFlow
+                    import kotlinx.coroutines.flow.catch
+                    import kotlinx.coroutines.flow.debounce
+                    import kotlinx.coroutines.flow.distinctUntilChanged
+                    import kotlinx.coroutines.flow.flatMapLatest
+                    import kotlinx.coroutines.flow.map
+                    import kotlinx.coroutines.flow.stateIn
+                    import kotlinx.coroutines.flow.SharingStarted
+
+                    class SearchViewModel(
+                        private val repository: SearchRepository,
+                    ) : ViewModel() {
+
+                        private val _query = MutableStateFlow("")
+
+                        // TODO: build the search results flow using debounce, distinctUntilChanged,
+                        //       flatMapLatest, map, and catch, then convert to StateFlow with stateIn
+                        val results: StateFlow<List<SearchResult>> = _query
+                            .debounce(300L)
+                            .distinctUntilChanged()
+                            .flatMapLatest { query ->
+                                // TODO: call repository.search(query)
+                                TODO()
+                            }
+                            .map { items ->
+                                // TODO: transform each item to a domain model
+                                TODO()
+                            }
+                            .catch { emit(emptyList()) }
+                            .stateIn(
+                                scope = viewModelScope,
+                                started = SharingStarted.WhileSubscribed(5_000),
+                                initialValue = emptyList(),
+                            )
+
+                        fun onQueryChanged(query: String) {
+                            _query.value = query
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "debounce applied",
+                        pattern = "\\.debounce\\s*\\(",
+                        hint = "Apply .debounce(300L) to the query flow to wait for the user to stop typing before searching.",
+                    ),
+                    CodeValidationRule(
+                        name = "distinctUntilChanged applied",
+                        pattern = "\\.distinctUntilChanged\\s*\\(",
+                        hint = "Apply .distinctUntilChanged() after debounce to avoid re-querying when the value has not changed.",
+                    ),
+                    CodeValidationRule(
+                        name = "flatMapLatest for search",
+                        pattern = "\\.flatMapLatest\\s*\\{",
+                        hint = "Use .flatMapLatest { query -> repository.search(query) } so a new query cancels the previous search.",
+                    ),
+                    CodeValidationRule(
+                        name = "catch for error handling",
+                        pattern = "\\.catch\\s*\\{",
+                        hint = "Add .catch { emit(emptyList()) } to handle upstream exceptions gracefully.",
+                    ),
+                    CodeValidationRule(
+                        name = "stateIn conversion",
+                        pattern = "\\.stateIn\\s*\\(",
+                        hint = "Convert the cold Flow to a hot StateFlow using .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()).",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Use Turbine in tests to assert emitted values step by step",
@@ -458,6 +708,84 @@ internal fun buildCategory3Full(): Category = Category(
                 types = listOf(
                     ValidationType.UnitTest(
                         testClassName = "Cat3CoroutinesAdvancedTest",
+                        codeStub = """
+                            import androidx.lifecycle.ViewModel
+                            import androidx.lifecycle.viewModelScope
+                            import kotlinx.coroutines.flow.MutableSharedFlow
+                            import kotlinx.coroutines.flow.MutableStateFlow
+                            import kotlinx.coroutines.flow.SharedFlow
+                            import kotlinx.coroutines.flow.StateFlow
+                            import kotlinx.coroutines.flow.SharingStarted
+                            import kotlinx.coroutines.flow.asSharedFlow
+                            import kotlinx.coroutines.flow.asStateFlow
+                            import kotlinx.coroutines.flow.stateIn
+                            import kotlinx.coroutines.launch
+
+                            sealed interface UiState {
+                                data object Loading : UiState
+                                data class Success(val items: List<Item>) : UiState
+                                data class Error(val message: String) : UiState
+                            }
+
+                            sealed interface UiEvent {
+                                data class NavigateToDetail(val id: String) : UiEvent
+                                data class ShowSnackbar(val message: String) : UiEvent
+                            }
+
+                            class ItemViewModel(
+                                private val repository: ItemRepository,
+                            ) : ViewModel() {
+
+                                // TODO: expose UI state as StateFlow with initial Loading value
+                                private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
+                                val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+                                // TODO: expose one-shot events as SharedFlow with replay=0
+                                private val _events = MutableSharedFlow<UiEvent>()
+                                val events: SharedFlow<UiEvent> = _events.asSharedFlow()
+
+                                // TODO: convert repository Flow to StateFlow using stateIn with WhileSubscribed(5000)
+                                val items: StateFlow<List<Item>> = repository.observeItems()
+                                    .stateIn(
+                                        scope = viewModelScope,
+                                        started = SharingStarted.WhileSubscribed(5_000),
+                                        initialValue = emptyList(),
+                                    )
+
+                                fun onItemClicked(id: String) {
+                                    viewModelScope.launch {
+                                        // TODO: emit a NavigateToDetail event
+                                    }
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "StateFlow for UI state",
+                                pattern = "MutableStateFlow<",
+                                hint = "Use MutableStateFlow<UiState>(UiState.Loading) so the UI always has a current state to display.",
+                            ),
+                            CodeValidationRule(
+                                name = "StateFlow exposed via asStateFlow",
+                                pattern = "StateFlow<",
+                                hint = "Expose the backing MutableStateFlow as a read-only StateFlow using .asStateFlow().",
+                            ),
+                            CodeValidationRule(
+                                name = "SharedFlow for one-shot events",
+                                pattern = "MutableSharedFlow<",
+                                hint = "Use MutableSharedFlow<UiEvent>() with default replay=0 to prevent events from replaying on recomposition.",
+                            ),
+                            CodeValidationRule(
+                                name = "stateIn with WhileSubscribed",
+                                pattern = "WhileSubscribed\\s*\\(\\s*5[_]?000",
+                                hint = "Use SharingStarted.WhileSubscribed(5_000) in stateIn to survive configuration changes without restarting the upstream.",
+                            ),
+                            CodeValidationRule(
+                                name = "Events emitted via launch",
+                                pattern = "viewModelScope\\.launch",
+                                hint = "Emit SharedFlow events inside viewModelScope.launch { _events.emit(...) }.",
+                            ),
+                        ),
                     ),
                     ValidationType.Quiz(
                         questions = listOf(
@@ -562,6 +890,73 @@ internal fun buildCategory3Full(): Category = Category(
                 types = listOf(
                     ValidationType.UnitTest(
                         testClassName = "Cat3CoroutinesExpertTest",
+                        codeStub = """
+                            import kotlinx.coroutines.CoroutineExceptionHandler
+                            import kotlinx.coroutines.CoroutineScope
+                            import kotlinx.coroutines.Dispatchers
+                            import kotlinx.coroutines.SupervisorJob
+                            import kotlinx.coroutines.async
+                            import kotlinx.coroutines.coroutineScope
+                            import kotlinx.coroutines.launch
+                            import kotlinx.coroutines.supervisorScope
+
+                            // TODO: demonstrate coroutineScope cancelling all children when one fails
+                            suspend fun fetchAllOrFail(): Pair<String, String> = coroutineScope {
+                                val a = async { fetchA() }
+                                val b = async { fetchB() }
+                                // if fetchA() throws, fetchB() is cancelled too
+                                Pair(a.await(), b.await())
+                            }
+
+                            // TODO: demonstrate SupervisorJob isolating failures between children
+                            val supervisorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+                            fun launchIndependent(block: suspend () -> Unit) {
+                                supervisorScope.launch { block() }
+                            }
+
+                            // TODO: install CoroutineExceptionHandler on a root scope
+                            val handler = CoroutineExceptionHandler { _, throwable ->
+                                // handle uncaught exceptions
+                            }
+
+                            // TODO: show correct CancellationException re-throw behavior
+                            suspend fun safeSuspend() {
+                                try {
+                                    // suspendable work
+                                } catch (e: Exception) {
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                    // handle non-cancellation error
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "coroutineScope used",
+                                pattern = "\\bcoroutineScope\\s*\\{",
+                                hint = "Use coroutineScope { } to create a scope where a child failure cancels all siblings.",
+                            ),
+                            CodeValidationRule(
+                                name = "SupervisorJob used",
+                                pattern = "SupervisorJob\\s*\\(\\s*\\)",
+                                hint = "Use SupervisorJob() in the CoroutineScope constructor so child failures do not cancel siblings.",
+                            ),
+                            CodeValidationRule(
+                                name = "CoroutineExceptionHandler installed",
+                                pattern = "CoroutineExceptionHandler",
+                                hint = "Install a CoroutineExceptionHandler in the root CoroutineScope to handle uncaught exceptions.",
+                            ),
+                            CodeValidationRule(
+                                name = "CancellationException re-thrown",
+                                pattern = "is\\s+CancellationException.*throw|CancellationException.*rethrow",
+                                hint = "Always re-throw CancellationException after catching Exception to preserve cooperative cancellation.",
+                            ),
+                            CodeValidationRule(
+                                name = "async used for concurrent fetches",
+                                pattern = "\\basync\\s*\\{",
+                                hint = "Use async { } inside coroutineScope for concurrent operations whose results you need to combine.",
+                            ),
+                        ),
                     ),
                     ValidationType.Quiz(
                         questions = listOf(
@@ -673,6 +1068,62 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3JsonJuniorTest",
+                codeStub = """
+                    import kotlinx.serialization.SerialName
+                    import kotlinx.serialization.Serializable
+                    import kotlinx.serialization.json.Json
+
+                    // TODO: annotate with @Serializable
+                    data class UserDto(
+                        val id: Int,
+                        val name: String,
+                        // TODO: map "email_address" JSON key to this field using @SerialName
+                        val email: String,
+                        val role: String = "guest",
+                    )
+
+                    // TODO: create a Json instance with ignoreUnknownKeys = true
+                    val json = Json {
+                        ignoreUnknownKeys = true
+                    }
+
+                    fun serializeUser(user: UserDto): String {
+                        // TODO: encode user to JSON string
+                        return ""
+                    }
+
+                    fun deserializeUser(jsonString: String): UserDto {
+                        // TODO: decode JSON string back to UserDto
+                        TODO()
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "@Serializable annotation",
+                        pattern = "@Serializable",
+                        hint = "Annotate your data class with @Serializable so the compiler plugin generates the serializer.",
+                    ),
+                    CodeValidationRule(
+                        name = "@SerialName annotation",
+                        pattern = "@SerialName\\s*\\(",
+                        hint = "Use @SerialName(\"email_address\") to map snake_case JSON keys to camelCase Kotlin field names.",
+                    ),
+                    CodeValidationRule(
+                        name = "Json instance with ignoreUnknownKeys",
+                        pattern = "ignoreUnknownKeys\\s*=\\s*true",
+                        hint = "Set ignoreUnknownKeys = true on the Json instance to handle forward-compatible APIs that add new fields.",
+                    ),
+                    CodeValidationRule(
+                        name = "encodeToString called",
+                        pattern = "encodeToString\\s*\\(",
+                        hint = "Call json.encodeToString(user) to serialize the data class to a JSON string.",
+                    ),
+                    CodeValidationRule(
+                        name = "decodeFromString called",
+                        pattern = "decodeFromString\\s*<",
+                        hint = "Call json.decodeFromString<UserDto>(jsonString) to deserialize the JSON string back to the data class.",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Add the kotlin serialization plugin in the module's build.gradle.kts",
@@ -733,6 +1184,65 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3JsonIntermediateTest",
+                codeStub = """
+                    import com.squareup.moshi.FromJson
+                    import com.squareup.moshi.JsonAdapter
+                    import com.squareup.moshi.JsonReader
+                    import com.squareup.moshi.JsonWriter
+                    import com.squareup.moshi.Moshi
+                    import com.squareup.moshi.ToJson
+                    import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+                    import java.time.LocalDate
+                    import java.time.format.DateTimeFormatter
+
+                    class LocalDateAdapter : JsonAdapter<LocalDate>() {
+                        private val formatter = DateTimeFormatter.ISO_LOCAL_DATE
+
+                        @FromJson
+                        override fun fromJson(reader: JsonReader): LocalDate? {
+                            // TODO: check for NULL token, then parse nextString() with formatter
+                            return null
+                        }
+
+                        @ToJson
+                        override fun toJson(writer: JsonWriter, value: LocalDate?) {
+                            // TODO: write nullValue() when null, otherwise write formatted string
+                        }
+                    }
+
+                    // TODO: build a Moshi instance that registers LocalDateAdapter
+                    val moshi: Moshi = Moshi.Builder()
+                        // .add(LocalDateAdapter())
+                        // .add(KotlinJsonAdapterFactory())
+                        .build()
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "JsonAdapter subclass",
+                        pattern = ":\\s*JsonAdapter<",
+                        hint = "Extend JsonAdapter<LocalDate>() and implement fromJson and toJson.",
+                    ),
+                    CodeValidationRule(
+                        name = "NULL token checked in fromJson",
+                        pattern = "peek\\s*\\(\\s*\\).*NULL|JsonReader\\.Token\\.NULL",
+                        hint = "Check reader.peek() == JsonReader.Token.NULL before calling nextString() to avoid a JsonDataException.",
+                    ),
+                    CodeValidationRule(
+                        name = "nullValue written in toJson",
+                        pattern = "writer\\.nullValue\\s*\\(\\s*\\)|nullValue\\s*\\(\\)",
+                        hint = "Call writer.nullValue() when the value is null to write a JSON null token.",
+                    ),
+                    CodeValidationRule(
+                        name = "Moshi.Builder with adapter",
+                        pattern = "Moshi\\.Builder\\s*\\(\\s*\\)",
+                        hint = "Create the Moshi instance with Moshi.Builder().add(LocalDateAdapter()).add(KotlinJsonAdapterFactory()).build().",
+                    ),
+                    CodeValidationRule(
+                        name = "KotlinJsonAdapterFactory added",
+                        pattern = "KotlinJsonAdapterFactory",
+                        hint = "Add KotlinJsonAdapterFactory() last in the Moshi builder chain to support Kotlin default values and null safety.",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Always check reader.peek() for NULL before calling nextString() to avoid JsonDataException",
@@ -777,6 +1287,69 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3JsonAdvancedTest",
+                codeStub = """
+                    // BEFORE (Gson)
+                    // import com.google.gson.annotations.SerializedName
+                    // data class ProductDto(
+                    //     val id: Int,
+                    //     val title: String,
+                    //     @SerializedName("unit_price") val unitPrice: Double,
+                    // )
+
+                    // TODO: migrate to kotlinx.serialization
+                    import kotlinx.serialization.SerialName
+                    import kotlinx.serialization.Serializable
+                    import kotlinx.serialization.json.Json
+                    import okhttp3.MediaType.Companion.toMediaType
+                    import retrofit2.Retrofit
+                    import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+
+                    @Serializable
+                    data class ProductDto(
+                        val id: Int,
+                        val title: String,
+                        // TODO: use @SerialName to map "unit_price"
+                        val unitPrice: Double,
+                    )
+
+                    // TODO: build a Retrofit instance using the kotlinx.serialization converter
+                    //       instead of GsonConverterFactory
+                    fun buildRetrofit(baseUrl: String): Retrofit {
+                        val json = Json { ignoreUnknownKeys = true }
+                        return Retrofit.Builder()
+                            .baseUrl(baseUrl)
+                            // TODO: replace GsonConverterFactory with json.asConverterFactory(...)
+                            .build()
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "@Serializable replaces Gson model",
+                        pattern = "@Serializable",
+                        hint = "Add @Serializable to the data class to replace Gson's reflection-based serialization.",
+                    ),
+                    CodeValidationRule(
+                        name = "@SerialName replaces @SerializedName",
+                        pattern = "@SerialName\\s*\\(",
+                        hint = "Replace @SerializedName(\"unit_price\") with @SerialName(\"unit_price\") from kotlinx.serialization.",
+                    ),
+                    CodeValidationRule(
+                        name = "Json configured with ignoreUnknownKeys",
+                        pattern = "ignoreUnknownKeys\\s*=\\s*true",
+                        hint = "Set ignoreUnknownKeys = true to maintain forward compatibility, mirroring Gson's default lenient behavior.",
+                    ),
+                    CodeValidationRule(
+                        name = "asConverterFactory used for Retrofit",
+                        pattern = "asConverterFactory\\s*\\(",
+                        hint = "Use json.asConverterFactory(\"application/json\".toMediaType()) to replace GsonConverterFactory in the Retrofit builder.",
+                    ),
+                    CodeValidationRule(
+                        name = "GsonConverterFactory removed",
+                        pattern = "GsonConverterFactory",
+                        required = false,
+                        hint = "Remove GsonConverterFactory.create() once the kotlinx.serialization converter is in place.",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Use kotlinx-serialization-json-okio for streaming serialization with OkHttp",
@@ -954,6 +1527,79 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3NetworkJuniorTest",
+                codeStub = """
+                    import kotlinx.serialization.Serializable
+                    import retrofit2.http.Body
+                    import retrofit2.http.GET
+                    import retrofit2.http.POST
+                    import retrofit2.http.Path
+                    import retrofit2.http.Query
+                    import java.io.IOException
+
+                    @Serializable
+                    data class UserDto(val id: Int, val name: String, val email: String)
+
+                    @Serializable
+                    data class CreateUserRequest(val name: String, val email: String)
+
+                    // TODO: define the Retrofit API interface with suspend functions
+                    interface UserApi {
+                        @GET("users/{id}")
+                        suspend fun getUser(@Path("id") userId: Int): UserDto
+
+                        @POST("users")
+                        suspend fun createUser(@Body request: CreateUserRequest): UserDto
+
+                        @GET("users")
+                        suspend fun listUsers(@Query("page") page: Int): List<UserDto>
+                    }
+
+                    // TODO: implement the repository calling UserApi and returning Result<T>
+                    class UserRepository(private val api: UserApi) {
+
+                        suspend fun fetchUser(id: Int): Result<UserDto> {
+                            return try {
+                                Result.success(api.getUser(id))
+                            } catch (e: retrofit2.HttpException) {
+                                Result.failure(e)
+                            } catch (e: IOException) {
+                                Result.failure(e)
+                            }
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Retrofit interface with suspend functions",
+                        pattern = "suspend\\s+fun\\s+\\w+\\s*\\(",
+                        hint = "Declare API methods as suspend functions so Retrofit integrates natively with coroutines.",
+                    ),
+                    CodeValidationRule(
+                        name = "@GET annotation",
+                        pattern = "@GET\\s*\\(",
+                        hint = "Annotate GET requests with @GET(\"path\"), using @Path for path parameters and @Query for query parameters.",
+                    ),
+                    CodeValidationRule(
+                        name = "@POST annotation",
+                        pattern = "@POST\\s*\\(",
+                        hint = "Annotate POST requests with @POST(\"path\") and @Body to send the request payload.",
+                    ),
+                    CodeValidationRule(
+                        name = "HttpException caught",
+                        pattern = "HttpException",
+                        hint = "Catch retrofit2.HttpException to handle 4xx and 5xx error responses from the server.",
+                    ),
+                    CodeValidationRule(
+                        name = "IOException caught",
+                        pattern = "IOException",
+                        hint = "Catch java.io.IOException to handle network failures such as no connection or timeout.",
+                    ),
+                    CodeValidationRule(
+                        name = "Result<T> returned",
+                        pattern = "Result\\.success|Result\\.failure",
+                        hint = "Wrap the API result in Result.success() or Result.failure() so callers can handle success and error uniformly.",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Use MockWebServer from OkHttp in tests to simulate server responses",
@@ -997,6 +1643,76 @@ internal fun buildCategory3Full(): Category = Category(
             ),
             validationType = ValidationType.UnitTest(
                 testClassName = "Cat3NetworkIntermediateTest",
+                codeStub = """
+                    import okhttp3.Interceptor
+                    import okhttp3.OkHttpClient
+                    import okhttp3.Response
+                    import kotlin.math.pow
+
+                    interface TokenProvider {
+                        fun getToken(): String
+                    }
+
+                    // TODO: implement the auth interceptor that injects a Bearer token
+                    class AuthInterceptor(private val tokenProvider: TokenProvider) : Interceptor {
+                        override fun intercept(chain: Interceptor.Chain): Response {
+                            val request = chain.request().newBuilder()
+                                .addHeader("Authorization", "Bearer ${'$'}{tokenProvider.getToken()}")
+                                .build()
+                            return chain.proceed(request)
+                        }
+                    }
+
+                    // TODO: implement the retry interceptor with exponential backoff for 5xx responses
+                    class RetryInterceptor(private val maxRetries: Int = 3) : Interceptor {
+                        override fun intercept(chain: Interceptor.Chain): Response {
+                            var response = chain.proceed(chain.request())
+                            var attempt = 0
+                            while (!response.isSuccessful && response.code in 500..599 && attempt < maxRetries) {
+                                response.close()
+                                val delayMs = (2.0.pow(attempt) * 1000).toLong()
+                                Thread.sleep(delayMs)
+                                response = chain.proceed(chain.request())
+                                attempt++
+                            }
+                            return response
+                        }
+                    }
+
+                    // TODO: build OkHttpClient with both interceptors
+                    fun buildOkHttpClient(tokenProvider: TokenProvider): OkHttpClient =
+                        OkHttpClient.Builder()
+                            // .addInterceptor(AuthInterceptor(tokenProvider))
+                            // .addInterceptor(RetryInterceptor())
+                            .build()
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Interceptor interface implemented",
+                        pattern = ":\\s*Interceptor",
+                        hint = "Implement the okhttp3.Interceptor interface and override the intercept(chain) method.",
+                    ),
+                    CodeValidationRule(
+                        name = "Authorization header added",
+                        pattern = "addHeader\\s*\\(\\s*[\"']Authorization[\"']",
+                        hint = "Add the Authorization header with addHeader(\"Authorization\", \"Bearer ${'$'}{token}\") on the request builder.",
+                    ),
+                    CodeValidationRule(
+                        name = "chain.proceed called",
+                        pattern = "chain\\.proceed\\s*\\(",
+                        hint = "Always call chain.proceed(request) to pass the (possibly modified) request to the next interceptor or network.",
+                    ),
+                    CodeValidationRule(
+                        name = "5xx retry logic",
+                        pattern = "response\\.code.*500|500.*response\\.code|in\\s+500\\.\\.",
+                        hint = "Check response.code in 500..599 to identify server errors that warrant a retry.",
+                    ),
+                    CodeValidationRule(
+                        name = "response.close before retry",
+                        pattern = "response\\.close\\s*\\(\\s*\\)",
+                        hint = "Call response.close() before retrying to release the connection back to the pool and avoid a connection leak.",
+                    ),
+                ),
             ),
             hints = listOf(
                 "Use addInterceptor for auth (application interceptor) and addNetworkInterceptor for logging",
@@ -1052,6 +1768,72 @@ internal fun buildCategory3Full(): Category = Category(
                 types = listOf(
                     ValidationType.UnitTest(
                         testClassName = "Cat3NetworkAdvancedTest",
+                        codeStub = """
+                            import android.content.Context
+                            import okhttp3.Cache
+                            import okhttp3.CertificatePinner
+                            import okhttp3.Interceptor
+                            import okhttp3.OkHttpClient
+                            import okhttp3.Response
+                            import java.io.File
+
+                            // TODO: configure OkHttp cache with 50MB limit
+                            fun buildCache(context: Context): Cache {
+                                val cacheDir = File(context.cacheDir, "http_cache")
+                                return Cache(cacheDir, maxSize = 50L * 1024 * 1024)
+                            }
+
+                            // TODO: implement a network interceptor that injects Cache-Control headers
+                            class CacheControlInterceptor : Interceptor {
+                                override fun intercept(chain: Interceptor.Chain): Response {
+                                    val response = chain.proceed(chain.request())
+                                    return response.newBuilder()
+                                        // TODO: add Cache-Control: max-age=60 header
+                                        .build()
+                                }
+                            }
+
+                            // TODO: configure CertificatePinner with a primary and backup pin
+                            val certificatePinner = CertificatePinner.Builder()
+                                // .add("api.example.com", "sha256/PRIMARY_PIN_HERE=")
+                                // .add("api.example.com", "sha256/BACKUP_PIN_HERE=")
+                                .build()
+
+                            // TODO: build OkHttpClient with cache, caching interceptor, and certificate pinner
+                            fun buildOkHttpClient(context: Context): OkHttpClient =
+                                OkHttpClient.Builder()
+                                    .cache(buildCache(context))
+                                    .addNetworkInterceptor(CacheControlInterceptor())
+                                    .certificatePinner(certificatePinner)
+                                    .build()
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "Cache configured with 50MB limit",
+                                pattern = "Cache\\s*\\([^)]*50[_\\s]*\\*[^)]*1024",
+                                hint = "Create Cache(cacheDir, maxSize = 50L * 1024 * 1024) and attach it to OkHttpClient.Builder().cache(...).",
+                            ),
+                            CodeValidationRule(
+                                name = "Network interceptor for Cache-Control",
+                                pattern = "addNetworkInterceptor\\s*\\(",
+                                hint = "Use addNetworkInterceptor() (not addInterceptor()) so the Cache-Control header is applied to the actual network response.",
+                            ),
+                            CodeValidationRule(
+                                name = "Cache-Control header injected",
+                                pattern = "Cache-Control|cache-control",
+                                hint = "Add the Cache-Control response header (e.g., max-age=60) inside the network interceptor.",
+                            ),
+                            CodeValidationRule(
+                                name = "CertificatePinner configured",
+                                pattern = "CertificatePinner\\.Builder\\s*\\(\\s*\\)",
+                                hint = "Build a CertificatePinner with at least two SHA-256 pins and attach it to OkHttpClient.Builder().certificatePinner(...).",
+                            ),
+                            CodeValidationRule(
+                                name = "Two pins added for rotation",
+                                pattern = "\\.add\\s*\\(\\s*[\"'][^\"']+[\"']\\s*,\\s*[\"']sha256/",
+                                hint = "Add both a primary and a backup pin to allow certificate rotation without forcing an immediate app update.",
+                            ),
+                        ),
                     ),
                     ValidationType.Quiz(
                         questions = listOf(
