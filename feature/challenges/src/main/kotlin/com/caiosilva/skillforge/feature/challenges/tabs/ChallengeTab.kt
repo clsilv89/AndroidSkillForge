@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -23,15 +25,22 @@ import androidx.compose.ui.unit.dp
 import com.caiosilva.skillforge.core.model.Challenge
 import com.caiosilva.skillforge.core.model.ChecklistItem
 import com.caiosilva.skillforge.core.model.ValidationType
+import com.caiosilva.skillforge.core.ui.CodeEditor
 
 @Composable
 fun ChallengeTab(
     challenge: Challenge,
     checklistState: Map<Int, Boolean>,
+    userCode: String,
+    isValidating: Boolean,
     onChecklistToggle: (Int) -> Unit,
+    onUserCodeChange: (String) -> Unit,
     onValidate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasCodeEditor = hasCodeValidation(challenge.validationType)
+    val referenceDescription = extractReferenceDescription(challenge.validationType)
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -55,6 +64,43 @@ fun ChallengeTab(
             }
         }
 
+        // Reference description for VisualComparison challenges
+        if (referenceDescription.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Expected Output",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = referenceDescription,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+
+        // Code editor for UnitTest/VisualComparison challenges
+        if (hasCodeEditor) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Your Implementation",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Edit the code below to complete the challenge, then tap Validate.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            CodeEditor(
+                code = userCode,
+                onCodeChange = onUserCodeChange,
+            )
+        }
+
+        // Checklist section
         val checklistItems = extractChecklistItems(challenge.validationType)
         if (checklistItems.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
@@ -77,8 +123,19 @@ fun ChallengeTab(
         Button(
             onClick = onValidate,
             modifier = Modifier.fillMaxWidth(),
+            enabled = !isValidating,
         ) {
-            Text("Validate")
+            if (isValidating) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+                Spacer(Modifier.padding(horizontal = 4.dp))
+                Text("Validating...")
+            } else {
+                Text("Validate")
+            }
         }
     }
 }
@@ -122,4 +179,19 @@ private fun extractChecklistItems(type: ValidationType): List<ChecklistItem> = w
     is ValidationType.Checklist -> type.items
     is ValidationType.Combined -> type.types.flatMap { extractChecklistItems(it) }
     else -> emptyList()
+}
+
+private fun hasCodeValidation(type: ValidationType): Boolean = when (type) {
+    is ValidationType.UnitTest -> true
+    is ValidationType.VisualComparison -> true
+    is ValidationType.Combined -> type.types.any { hasCodeValidation(it) }
+    else -> false
+}
+
+private fun extractReferenceDescription(type: ValidationType): String = when (type) {
+    is ValidationType.VisualComparison -> type.referenceDescription
+    is ValidationType.Combined -> type.types.firstNotNullOfOrNull {
+        extractReferenceDescription(it).takeIf { desc -> desc.isNotBlank() }
+    }.orEmpty()
+    else -> ""
 }

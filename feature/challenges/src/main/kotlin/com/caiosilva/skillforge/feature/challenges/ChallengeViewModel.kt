@@ -10,10 +10,15 @@ import com.caiosilva.skillforge.core.model.CriterionResult
 import com.caiosilva.skillforge.core.model.QuizQuestion
 import com.caiosilva.skillforge.core.model.ValidationResult
 import com.caiosilva.skillforge.core.model.ValidationType
+import com.caiosilva.skillforge.feature.challenges.validation.CodeValidator
 import com.caiosilva.skillforge.feature.home.ChallengeDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,6 +42,15 @@ class ChallengeViewModel @Inject constructor(
     private val _validationResult = MutableStateFlow<ValidationResult?>(null)
     val validationResult: StateFlow<ValidationResult?> = _validationResult.asStateFlow()
 
+    private val _userCode = MutableStateFlow("")
+    val userCode: StateFlow<String> = _userCode.asStateFlow()
+
+    private val _isValidating = MutableStateFlow(false)
+    val isValidating: StateFlow<Boolean> = _isValidating.asStateFlow()
+
+    private val _validationEvent = MutableSharedFlow<ValidationEvent>()
+    val validationEvent: SharedFlow<ValidationEvent> = _validationEvent.asSharedFlow()
+
     fun loadChallenge(challengeId: String) {
         val challenge = challengeDataSource.getChallengeById(challengeId)
         if (challenge == null) {
@@ -48,6 +62,7 @@ class ChallengeViewModel @Inject constructor(
         _quizAnswers.value = emptyMap()
         _checklistState.value = emptyMap()
         _validationResult.value = null
+        _userCode.value = extractCodeStub(challenge.validationType)
     }
 
     fun answerQuiz(questionIndex: Int, answerIndex: Int) {
@@ -60,11 +75,21 @@ class ChallengeViewModel @Inject constructor(
         }
     }
 
+    fun updateUserCode(code: String) {
+        _userCode.value = code
+    }
+
     fun validate() {
+        if (_isValidating.value) return
         val state = _uiState.value as? ChallengeUiState.Success ?: return
         val challenge = state.challenge
 
         viewModelScope.launch {
+            _isValidating.value = true
+
+            // Brief delay for visual feedback on fast validations
+            delay(300)
+
             val result = runValidation(challenge)
             _validationResult.value = result
 
@@ -77,6 +102,17 @@ class ChallengeViewModel @Inject constructor(
                     attempts = 1,
                 ),
             )
+
+            _isValidating.value = false
+
+            val summary = if (result.passed) {
+                "Passed! Score: ${result.score}%"
+            } else {
+                val passedCount = result.criteria.count { it.passed }
+                "$passedCount/${result.criteria.size} criteria met. Score: ${result.score}%"
+            }
+            _validationEvent.emit(ValidationEvent.NavigateToResults)
+            _validationEvent.emit(ValidationEvent.ShowSnackbar(summary))
         }
     }
 
@@ -84,8 +120,8 @@ class ChallengeViewModel @Inject constructor(
         return when (val type = challenge.validationType) {
             is ValidationType.Quiz -> validateQuiz(type.questions)
             is ValidationType.Checklist -> validateChecklist(type.items)
-            is ValidationType.UnitTest -> validateUnitTest(type.testClassName)
-            is ValidationType.VisualComparison -> validateVisual()
+            is ValidationType.UnitTest -> validateUnitTest(type)
+            is ValidationType.VisualComparison -> validateVisualComparison(type)
             is ValidationType.Combined -> validateCombined(type.types)
         }
     }
@@ -129,35 +165,12 @@ class ChallengeViewModel @Inject constructor(
         )
     }
 
-    private fun validateUnitTest(testClassName: String): ValidationResult {
-        // In a real implementation, this would use reflection to run embedded tests.
-        // For now, we simulate a result indicating the stub needs implementation.
-        return ValidationResult(
-            passed = false,
-            score = 0,
-            criteria = listOf(
-                CriterionResult(
-                    name = "Implementation Check",
-                    passed = false,
-                    message = "Implement the solution in the designated stub class, " +
-                        "then run the unit test: $testClassName",
-                ),
-            ),
-        )
+    private fun validateUnitTest(type: ValidationType.UnitTest): ValidationResult {
+        return CodeValidator.validate(_userCode.value, type.validationRules)
     }
 
-    private fun validateVisual(): ValidationResult {
-        return ValidationResult(
-            passed = false,
-            score = 0,
-            criteria = listOf(
-                CriterionResult(
-                    name = "Visual Comparison",
-                    passed = false,
-                    message = "Implement the composable and compare with the expected output.",
-                ),
-            ),
-        )
+    private fun validateVisualComparison(type: ValidationType.VisualComparison): ValidationResult {
+        return CodeValidator.validate(_userCode.value, type.validationRules)
     }
 
     private fun validateCombined(types: List<ValidationType>): ValidationResult {
@@ -165,8 +178,8 @@ class ChallengeViewModel @Inject constructor(
             when (type) {
                 is ValidationType.Quiz -> validateQuiz(type.questions)
                 is ValidationType.Checklist -> validateChecklist(type.items)
-                is ValidationType.UnitTest -> validateUnitTest(type.testClassName)
-                is ValidationType.VisualComparison -> validateVisual()
+                is ValidationType.UnitTest -> validateUnitTest(type)
+                is ValidationType.VisualComparison -> validateVisualComparison(type)
                 is ValidationType.Combined -> validateCombined(type.types)
             }
         }
@@ -178,10 +191,24 @@ class ChallengeViewModel @Inject constructor(
             criteria = allCriteria,
         )
     }
+
+    private fun extractCodeStub(type: ValidationType): String = when (type) {
+        is ValidationType.UnitTest -> type.codeStub
+        is ValidationType.VisualComparison -> type.codeStub
+        is ValidationType.Combined -> type.types.firstNotNullOfOrNull { sub ->
+            extractCodeStub(sub).takeIf { it.isNotBlank() }
+        }.orEmpty()
+        else -> ""
+    }
 }
 
 sealed interface ChallengeUiState {
     data object Loading : ChallengeUiState
     data class Success(val challenge: Challenge) : ChallengeUiState
     data class Error(val message: String) : ChallengeUiState
+}
+
+sealed interface ValidationEvent {
+    data class ShowSnackbar(val message: String) : ValidationEvent
+    data object NavigateToResults : ValidationEvent
 }

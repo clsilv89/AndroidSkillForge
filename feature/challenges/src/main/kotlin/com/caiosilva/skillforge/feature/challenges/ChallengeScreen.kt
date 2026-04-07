@@ -12,6 +12,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -19,6 +21,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +50,11 @@ fun ChallengeScreen(
     val quizAnswers by viewModel.quizAnswers.collectAsStateWithLifecycle()
     val checklistState by viewModel.checklistState.collectAsStateWithLifecycle()
     val validationResult by viewModel.validationResult.collectAsStateWithLifecycle()
+    val userCode by viewModel.userCode.collectAsStateWithLifecycle()
+    val isValidating by viewModel.isValidating.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         modifier = modifier,
@@ -63,6 +71,7 @@ fun ChallengeScreen(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         when (val state = uiState) {
             is ChallengeUiState.Loading -> {
@@ -83,7 +92,23 @@ fun ChallengeScreen(
                     add("Results")
                 }
                 val pagerState = rememberPagerState(pageCount = { tabs.size })
-                val scope = rememberCoroutineScope()
+
+                // Auto-navigate to Results + Snackbar on validation events
+                LaunchedEffect(Unit) {
+                    viewModel.validationEvent.collect { event ->
+                        when (event) {
+                            is ValidationEvent.NavigateToResults -> {
+                                val resultsIndex = tabs.indexOf("Results")
+                                if (resultsIndex >= 0) {
+                                    pagerState.animateScrollToPage(resultsIndex)
+                                }
+                            }
+                            is ValidationEvent.ShowSnackbar -> {
+                                snackbarHostState.showSnackbar(event.message)
+                            }
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -115,7 +140,10 @@ fun ChallengeScreen(
                             "Challenge" -> ChallengeTab(
                                 challenge = challenge,
                                 checklistState = checklistState,
+                                userCode = userCode,
+                                isValidating = isValidating,
                                 onChecklistToggle = viewModel::toggleChecklist,
+                                onUserCodeChange = viewModel::updateUserCode,
                                 onValidate = viewModel::validate,
                             )
                             "Quiz" -> QuizTab(
@@ -125,6 +153,7 @@ fun ChallengeScreen(
                             )
                             "Results" -> ResultsTab(
                                 validationResult = validationResult,
+                                validationType = challenge.validationType,
                             )
                         }
                     }

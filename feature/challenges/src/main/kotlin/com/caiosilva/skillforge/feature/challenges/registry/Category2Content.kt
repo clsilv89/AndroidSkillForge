@@ -3,6 +3,7 @@ package com.caiosilva.skillforge.feature.challenges.registry
 import com.caiosilva.skillforge.core.model.Category
 import com.caiosilva.skillforge.core.model.Challenge
 import com.caiosilva.skillforge.core.model.ChecklistItem
+import com.caiosilva.skillforge.core.model.CodeValidationRule
 import com.caiosilva.skillforge.core.model.Difficulty
 import com.caiosilva.skillforge.core.model.QuizQuestion
 import com.caiosilva.skillforge.core.model.ValidationType
@@ -158,7 +159,54 @@ internal fun buildCategory2Full(): Category = Category(
                 "Provide a meaningful fallback for devices below the required API level",
                 "Use Build.VERSION_CODES named constants, never raw integer literals",
             ),
-            validationType = ValidationType.UnitTest("Cat2CompatIntermediateTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2CompatIntermediateTest",
+                codeStub = """
+                    import android.os.Build
+                    import androidx.annotation.RequiresApi
+
+                    // TODO: Annotate this function with @RequiresApi for Android 12 (API 31)
+                    fun applyNewApiFeature(view: android.view.View) {
+                        // TODO: Use an API introduced in Android 12 here
+                    }
+
+                    // TODO: Implement a compat wrapper that guards the call with SDK_INT check
+                    fun applyNewApiFeatureCompat(view: android.view.View) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            // TODO: Call the @RequiresApi function here
+                        } else {
+                            // TODO: Provide a meaningful fallback for older devices
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Uses @RequiresApi annotation",
+                        pattern = "@RequiresApi\\s*\\(\\s*Build\\.VERSION_CODES\\.",
+                        hint = "Annotate the API-31-specific function with @RequiresApi(Build.VERSION_CODES.S)",
+                    ),
+                    CodeValidationRule(
+                        name = "Uses Build.VERSION_CODES named constant",
+                        pattern = "Build\\.VERSION_CODES\\.[A-Z_]+",
+                        hint = "Always use named constants like Build.VERSION_CODES.S instead of raw integers",
+                    ),
+                    CodeValidationRule(
+                        name = "Guards new API with SDK_INT check",
+                        pattern = "Build\\.VERSION\\.SDK_INT\\s*>=\\s*Build\\.VERSION_CODES\\.",
+                        hint = "Wrap the new API call in if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)",
+                    ),
+                    CodeValidationRule(
+                        name = "Provides fallback for older devices",
+                        pattern = "else\\s*\\{",
+                        hint = "Add an else branch with meaningful fallback behavior for older API levels",
+                    ),
+                    CodeValidationRule(
+                        name = "Compat wrapper function exists",
+                        pattern = "fun\\s+\\w+Compat\\s*\\(",
+                        hint = "Create a compat wrapper function that calls the @RequiresApi function inside a guarded block",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Robolectric's @Config(sdk = [X]) controls the SDK_INT value seen in unit tests",
                 "Use @ChecksSdkIntAtLeast to annotate utility functions so Lint can trust them",
@@ -456,7 +504,57 @@ internal fun buildCategory2Full(): Category = Category(
                 "Verify that programmatic changes to the LiveData update the EditText text",
                 "Verify that user input in the EditText updates the LiveData value",
             ),
-            validationType = ValidationType.UnitTest("Cat2BindingIntermediateTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2BindingIntermediateTest",
+                codeStub = """
+                    import androidx.databinding.ObservableField
+                    import androidx.lifecycle.MutableLiveData
+                    import androidx.lifecycle.ViewModel
+
+                    // TODO: Define a ViewModel with a MutableLiveData<String> property for two-way binding
+                    class UserViewModel : ViewModel() {
+                        // TODO: Declare userName as MutableLiveData<String> with an empty initial value
+                        val userName: MutableLiveData<String> = MutableLiveData("")
+                    }
+
+                    // In your layout XML, wrap with <layout> and use two-way binding:
+                    // <EditText android:text="@={viewModel.userName}" />
+
+                    // In your Activity:
+                    // val binding = ActivityUserBinding.inflate(layoutInflater)
+                    // binding.viewModel = viewModel
+                    // TODO: Set binding.lifecycleOwner so LiveData updates propagate to the UI
+                    // binding.lifecycleOwner = this
+                    // setContentView(binding.root)
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "ViewModel uses MutableLiveData",
+                        pattern = "MutableLiveData\\s*<\\s*String\\s*>",
+                        hint = "Declare the property as MutableLiveData<String> for two-way binding support",
+                    ),
+                    CodeValidationRule(
+                        name = "Two-way binding syntax in layout",
+                        pattern = "@=\\{",
+                        hint = "Use @={} syntax (not @{}) in the XML layout for two-way binding",
+                    ),
+                    CodeValidationRule(
+                        name = "Sets lifecycleOwner on binding",
+                        pattern = "binding\\.lifecycleOwner\\s*=",
+                        hint = "Set binding.lifecycleOwner = this (or viewLifecycleOwner in Fragment) so LiveData updates are observed",
+                    ),
+                    CodeValidationRule(
+                        name = "dataBinding enabled in build.gradle",
+                        pattern = "dataBinding\\s*=\\s*true",
+                        hint = "Enable dataBinding in the android { buildFeatures { } } block of build.gradle",
+                    ),
+                    CodeValidationRule(
+                        name = "Layout wrapped in <layout> tag",
+                        pattern = "<layout",
+                        hint = "Wrap the XML layout root element with <layout> to enable DataBinding",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "lifecycleOwner must be set before the layout is first laid out, otherwise LiveData changes will not trigger UI updates",
                 "Use InstantTaskExecutorRule in unit tests to make LiveData deliver values synchronously",
@@ -520,7 +618,65 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2BindingAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2BindingAdvancedTest",
+                        codeStub = """
+                            import androidx.databinding.BindingAdapter
+                            import android.view.View
+                            import android.widget.ImageView
+                            import coil.load
+
+                            // TODO: Write a @BindingAdapter for the 'imageUrl' attribute that loads an image using Coil
+                            @BindingAdapter("imageUrl")
+                            fun ImageView.loadImage(url: String?) {
+                                // TODO: Use Coil's load() extension to load url, handle null by clearing the image
+                            }
+
+                            // TODO: Write a @BindingAdapter for 'visibleIf' that sets View.VISIBLE or View.GONE
+                            @BindingAdapter("visibleIf")
+                            fun View.setVisibleIf(condition: Boolean) {
+                                // TODO: Set visibility based on condition
+                            }
+
+                            // TODO: Write a @BindingAdapter with two bound parameters (e.g., 'textColor' + 'textStyle')
+                            @BindingAdapter("textColor", "textStyle", requireAll = false)
+                            fun android.widget.TextView.applyTextFormatting(color: Int?, bold: Boolean?) {
+                                // TODO: Apply color and bold style when provided
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "imageUrl BindingAdapter defined",
+                                pattern = "@BindingAdapter\\s*\\(\\s*[\"']imageUrl[\"']\\s*\\)",
+                                hint = "Annotate the imageUrl function with @BindingAdapter(\"imageUrl\")",
+                            ),
+                            CodeValidationRule(
+                                name = "visibleIf BindingAdapter defined",
+                                pattern = "@BindingAdapter\\s*\\(\\s*[\"']visibleIf[\"']\\s*\\)",
+                                hint = "Annotate the visibleIf function with @BindingAdapter(\"visibleIf\")",
+                            ),
+                            CodeValidationRule(
+                                name = "BindingAdapter uses Coil for image loading",
+                                pattern = "\\.load\\s*\\(",
+                                hint = "Use Coil's load() extension function on ImageView to load the URL",
+                            ),
+                            CodeValidationRule(
+                                name = "visibleIf sets VISIBLE or GONE",
+                                pattern = "View\\.VISIBLE|View\\.GONE",
+                                hint = "Set visibility = View.VISIBLE when condition is true, View.GONE otherwise",
+                            ),
+                            CodeValidationRule(
+                                name = "Multi-parameter BindingAdapter uses requireAll",
+                                pattern = "@BindingAdapter\\s*\\([^)]+requireAll\\s*=",
+                                hint = "Use requireAll = false when not all attributes are required to be set together",
+                            ),
+                            CodeValidationRule(
+                                name = "BindingAdapters are top-level or in object",
+                                pattern = "^@BindingAdapter",
+                                hint = "BindingAdapters must be top-level functions or static Java methods — not inside a class",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -613,7 +769,59 @@ internal fun buildCategory2Full(): Category = Category(
                 "Update the LiveData value from a UI action (button click)",
                 "Unit test the ViewModel with InstantTaskExecutorRule",
             ),
-            validationType = ValidationType.UnitTest("Cat2LivedataJuniorTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2LivedataJuniorTest",
+                codeStub = """
+                    import androidx.lifecycle.LiveData
+                    import androidx.lifecycle.MutableLiveData
+                    import androidx.lifecycle.ViewModel
+
+                    // TODO: Create a CounterViewModel with encapsulated MutableLiveData
+                    class CounterViewModel : ViewModel() {
+                        // TODO: Declare a private MutableLiveData backing field
+                        private val _count = MutableLiveData(0)
+                        // TODO: Expose it as immutable LiveData
+                        val count: LiveData<Int> = _count
+
+                        // TODO: Implement an increment function that updates the LiveData value
+                        fun increment() {
+                            // TODO: Safely increment, handling the nullable Int value
+                        }
+                    }
+
+                    // In a Fragment, observe with viewLifecycleOwner:
+                    // viewModel.count.observe(viewLifecycleOwner) { count ->
+                    //     binding.textViewCount.text = count.toString()
+                    // }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Private MutableLiveData backing field",
+                        pattern = "private\\s+val\\s+_\\w+\\s*=\\s*MutableLiveData",
+                        hint = "Declare the MutableLiveData as private with an underscore prefix (e.g., _count)",
+                    ),
+                    CodeValidationRule(
+                        name = "Public LiveData exposed as immutable",
+                        pattern = "val\\s+\\w+\\s*:\\s*LiveData<",
+                        hint = "Expose only LiveData<T> publicly, backed by the private MutableLiveData",
+                    ),
+                    CodeValidationRule(
+                        name = "ViewModel extends ViewModel class",
+                        pattern = "class\\s+\\w+\\s*:\\s*ViewModel\\s*\\(\\s*\\)",
+                        hint = "Extend ViewModel() from the lifecycle-viewmodel-ktx artifact",
+                    ),
+                    CodeValidationRule(
+                        name = "LiveData observed with viewLifecycleOwner",
+                        pattern = "observe\\s*\\(\\s*viewLifecycleOwner",
+                        hint = "Pass viewLifecycleOwner (not 'this') as the LifecycleOwner to prevent memory leaks in Fragments",
+                    ),
+                    CodeValidationRule(
+                        name = "InstantTaskExecutorRule used in tests",
+                        pattern = "InstantTaskExecutorRule",
+                        hint = "Add @get:Rule val rule = InstantTaskExecutorRule() to synchronize LiveData in unit tests",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Use by viewModels() delegate from fragment-ktx for concise ViewModel retrieval",
                 "In tests, apply @get:Rule val rule = InstantTaskExecutorRule() to synchronize LiveData",
@@ -662,7 +870,74 @@ internal fun buildCategory2Full(): Category = Category(
                 "Combine two LiveData sources using MediatorLiveData",
                 "Unit test each transformation with InstantTaskExecutorRule",
             ),
-            validationType = ValidationType.UnitTest("Cat2LivedataIntermediateTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2LivedataIntermediateTest",
+                codeStub = """
+                    import androidx.lifecycle.LiveData
+                    import androidx.lifecycle.MediatorLiveData
+                    import androidx.lifecycle.MutableLiveData
+                    import androidx.lifecycle.Transformations
+                    import androidx.lifecycle.ViewModel
+
+                    data class User(val firstName: String, val lastName: String)
+
+                    class TransformationsViewModel(
+                        private val repository: UserRepository,
+                    ) : ViewModel() {
+
+                        private val userLiveData = MutableLiveData<User>()
+
+                        // TODO: Use Transformations.map() to derive a full name display string from userLiveData
+                        val displayName: LiveData<String> = Transformations.map(userLiveData) { user ->
+                            // TODO: Return "${'$'}{user.firstName} ${'$'}{user.lastName}"
+                            ""
+                        }
+
+                        // TODO: Use Transformations.switchMap() to load user details based on a selected ID
+                        val selectedUserId = MutableLiveData<String>()
+                        val userDetails: LiveData<User> = Transformations.switchMap(selectedUserId) { id ->
+                            // TODO: Call repository.getUserById(id) and return the resulting LiveData
+                            MutableLiveData()
+                        }
+
+                        // TODO: Combine two LiveData sources using MediatorLiveData
+                        val merged = MediatorLiveData<String>().apply {
+                            // TODO: addSource for liveDataA and liveDataB
+                        }
+                    }
+
+                    interface UserRepository {
+                        fun getUserById(id: String): LiveData<User>
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Uses Transformations.map()",
+                        pattern = "Transformations\\.map\\s*\\(",
+                        hint = "Use Transformations.map() to derive a new LiveData value from an existing one",
+                    ),
+                    CodeValidationRule(
+                        name = "Uses Transformations.switchMap()",
+                        pattern = "Transformations\\.switchMap\\s*\\(",
+                        hint = "Use Transformations.switchMap() when the derived LiveData depends on a key that itself is observed",
+                    ),
+                    CodeValidationRule(
+                        name = "MediatorLiveData used to combine sources",
+                        pattern = "MediatorLiveData\\s*<",
+                        hint = "Create a MediatorLiveData and call addSource() for each LiveData you want to combine",
+                    ),
+                    CodeValidationRule(
+                        name = "MediatorLiveData.addSource() called",
+                        pattern = "addSource\\s*\\(",
+                        hint = "Call addSource() on the MediatorLiveData to register each upstream LiveData source",
+                    ),
+                    CodeValidationRule(
+                        name = "InstantTaskExecutorRule used in tests",
+                        pattern = "InstantTaskExecutorRule",
+                        hint = "Transformations are lazy and need a test rule to deliver values synchronously",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Transformations.map() and switchMap() are lazy — they only activate when observed",
                 "MediatorLiveData's addSource() registers a new source; call removeSource() to stop observing",
@@ -720,7 +995,77 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2LivedataAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2LivedataAdvancedTest",
+                        codeStub = """
+                            import androidx.lifecycle.ViewModel
+                            import androidx.lifecycle.viewModelScope
+                            import kotlinx.coroutines.flow.MutableStateFlow
+                            import kotlinx.coroutines.flow.StateFlow
+                            import kotlinx.coroutines.flow.asStateFlow
+                            import kotlinx.coroutines.launch
+                            import java.io.IOException
+
+                            sealed interface UserUiState {
+                                data object Loading : UserUiState
+                                data class Success(val user: User) : UserUiState
+                                data class Error(val message: String) : UserUiState
+                            }
+
+                            // TODO: Implement a ViewModel using MutableStateFlow instead of MutableLiveData
+                            class UserViewModel(
+                                private val repository: UserRepository,
+                            ) : ViewModel() {
+
+                                // TODO: Declare private MutableStateFlow with initial Loading state
+                                private val _uiState = MutableStateFlow<UserUiState>(UserUiState.Loading)
+                                // TODO: Expose as read-only StateFlow using asStateFlow()
+                                val uiState: StateFlow<UserUiState> = _uiState.asStateFlow()
+
+                                fun loadUser(id: String) {
+                                    viewModelScope.launch {
+                                        _uiState.value = UserUiState.Loading
+                                        // TODO: Call repository, update _uiState to Success or Error
+                                        // Catch IOException specifically — never catch bare Exception
+                                    }
+                                }
+                            }
+
+                            // Collect in Fragment using repeatOnLifecycle:
+                            // viewLifecycleOwner.lifecycleScope.launch {
+                            //     viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            //         viewModel.uiState.collect { state -> render(state) }
+                            //     }
+                            // }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "MutableStateFlow with initial state",
+                                pattern = "MutableStateFlow\\s*<",
+                                hint = "Declare the state as MutableStateFlow with a required initial value",
+                            ),
+                            CodeValidationRule(
+                                name = "StateFlow exposed via asStateFlow()",
+                                pattern = "\\.asStateFlow\\s*\\(\\s*\\)",
+                                hint = "Call asStateFlow() on the MutableStateFlow to expose a read-only StateFlow",
+                            ),
+                            CodeValidationRule(
+                                name = "Sealed interface for UiState",
+                                pattern = "sealed\\s+(?:interface|class)\\s+\\w*UiState",
+                                hint = "Define a sealed interface with Loading, Success, and Error states",
+                            ),
+                            CodeValidationRule(
+                                name = "Collected with repeatOnLifecycle",
+                                pattern = "repeatOnLifecycle\\s*\\(",
+                                hint = "Collect StateFlow inside repeatOnLifecycle(Lifecycle.State.STARTED) to respect the lifecycle",
+                            ),
+                            CodeValidationRule(
+                                name = "Turbine used in tests",
+                                pattern = "\\.test\\s*\\{",
+                                hint = "Use Turbine's flow.test { } in unit tests to assert on emitted states",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -815,7 +1160,66 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2LivedataExpertTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2LivedataExpertTest",
+                        codeStub = """
+                            import androidx.lifecycle.ViewModel
+                            import kotlinx.coroutines.flow.MutableStateFlow
+                            import kotlinx.coroutines.flow.StateFlow
+                            import kotlinx.coroutines.flow.asStateFlow
+                            import kotlinx.coroutines.flow.update
+
+                            // TODO: Define this shared ViewModel in a :core module, not in a feature module
+                            // Both :feature:product and :feature:checkout must be able to access it
+                            class CartViewModel : ViewModel() {
+
+                                // TODO: Declare item count as a private MutableStateFlow
+                                private val _itemCount = MutableStateFlow(0)
+                                // TODO: Expose as read-only StateFlow
+                                val itemCount: StateFlow<Int> = _itemCount.asStateFlow()
+
+                                // TODO: Implement addItem() using StateFlow.update for safe concurrent increments
+                                fun addItem() {
+                                    // TODO: Use _itemCount.update { it + 1 }
+                                }
+
+                                // TODO: Implement removeItem() ensuring count does not go below zero
+                                fun removeItem() {
+                                    // TODO: Use _itemCount.update { maxOf(0, it - 1) }
+                                }
+                            }
+
+                            // In each feature Fragment, access the shared ViewModel:
+                            // private val cartViewModel: CartViewModel by activityViewModels()
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "StateFlow.update() used for atomic state change",
+                                pattern = "_\\w+\\.update\\s*\\{",
+                                hint = "Use the update { } extension on MutableStateFlow for safe, atomic state modifications",
+                            ),
+                            CodeValidationRule(
+                                name = "Shared ViewModel accessed via activityViewModels()",
+                                pattern = "by\\s+activityViewModels\\s*\\(\\s*\\)",
+                                hint = "Use by activityViewModels() in each feature Fragment to share the same ViewModel instance",
+                            ),
+                            CodeValidationRule(
+                                name = "StateFlow exposed with asStateFlow()",
+                                pattern = "\\.asStateFlow\\s*\\(\\s*\\)",
+                                hint = "Expose the StateFlow using asStateFlow() to prevent external mutation",
+                            ),
+                            CodeValidationRule(
+                                name = "ViewModel extends ViewModel",
+                                pattern = "class\\s+\\w+\\s*:\\s*ViewModel\\s*\\(\\s*\\)",
+                                hint = "The shared ViewModel must extend ViewModel()",
+                            ),
+                            CodeValidationRule(
+                                name = "Unit test verifies shared state propagation",
+                                pattern = "fun\\s+\\w+_given\\w+_\\w+\\s*\\(\\s*\\)",
+                                hint = "Write a unit test that calls addItem() and asserts the updated itemCount value",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -918,7 +1322,68 @@ internal fun buildCategory2Full(): Category = Category(
                 "Retrieve the argument in DetailFragment using navArgs() delegate",
                 "Navigate using the generated Directions class, not raw bundle keys",
             ),
-            validationType = ValidationType.UnitTest("Cat2NavJuniorTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2NavJuniorTest",
+                codeStub = """
+                    import androidx.navigation.fragment.findNavController
+                    import androidx.navigation.fragment.navArgs
+
+                    // Navigation graph (res/navigation/nav_graph.xml):
+                    // <navigation app:startDestination="@id/homeFragment">
+                    //   <fragment android:id="@+id/homeFragment" ...>
+                    //     <action android:id="@+id/action_home_to_detail"
+                    //         app:destination="@id/detailFragment" />
+                    //   </fragment>
+                    //   <fragment android:id="@+id/detailFragment" ...>
+                    //     <argument android:name="itemId" app:argType="string" />
+                    //   </fragment>
+                    // </navigation>
+
+                    // TODO: Implement HomeFragment — navigate to detail using generated Directions class
+                    class HomeFragment : androidx.fragment.app.Fragment() {
+                        override fun onViewCreated(view: android.view.View, savedInstanceState: android.os.Bundle?) {
+                            super.onViewCreated(view, savedInstanceState)
+                            // TODO: Navigate using HomeFragmentDirections.actionHomeToDetail(itemId = "item_42")
+                        }
+                    }
+
+                    // TODO: Implement DetailFragment — retrieve argument using navArgs() delegate
+                    class DetailFragment : androidx.fragment.app.Fragment() {
+                        // TODO: Declare val args: DetailFragmentArgs by navArgs()
+                        override fun onViewCreated(view: android.view.View, savedInstanceState: android.os.Bundle?) {
+                            super.onViewCreated(view, savedInstanceState)
+                            // TODO: Read args.itemId and display it
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Directions class used for navigation",
+                        pattern = "\\w+Directions\\.\\w+",
+                        hint = "Use the Safe Args generated Directions class (e.g., HomeFragmentDirections.actionHomeToDetail())",
+                    ),
+                    CodeValidationRule(
+                        name = "navArgs() delegate used to retrieve arguments",
+                        pattern = "by\\s+navArgs\\s*\\(\\s*\\)",
+                        hint = "Use the by navArgs() delegate in the destination Fragment to receive Safe Args",
+                    ),
+                    CodeValidationRule(
+                        name = "findNavController() used for navigation",
+                        pattern = "findNavController\\s*\\(\\s*\\)\\.navigate",
+                        hint = "Call findNavController().navigate() with the Directions object to trigger navigation",
+                    ),
+                    CodeValidationRule(
+                        name = "Safe Args argument declared in nav graph",
+                        pattern = "<argument\\s+android:name=",
+                        hint = "Declare the argument in the navigation graph XML with <argument android:name=... app:argType=.../>",
+                    ),
+                    CodeValidationRule(
+                        name = "Safe Args plugin applied in build.gradle",
+                        pattern = "androidx\\.navigation\\.safeargs",
+                        hint = "Apply the androidx.navigation.safeargs.kotlin plugin in your module's build.gradle",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "The Safe Args plugin must be applied in the module's build.gradle, not just the project-level file",
                 "Use by navArgs() in the receiving Fragment — it handles the Bundle extraction automatically",
@@ -975,8 +1440,123 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2NavIntermediateTest"),
-                    ValidationType.VisualComparison("Cat2NavIntermediateExpected"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2NavIntermediateTest",
+                        codeStub = """
+                            import androidx.navigation.fragment.findNavController
+
+                            // Navigation graph structure (nav_graph.xml):
+                            // <navigation app:startDestination="@id/homeFragment">
+                            //   <navigation android:id="@+id/authGraph"
+                            //       app:startDestination="@id/loginFragment">
+                            //     <fragment android:id="@+id/loginFragment" ... />
+                            //     <fragment android:id="@+id/registerFragment" ... />
+                            //   </navigation>
+                            //   <fragment android:id="@+id/homeFragment" ...>
+                            //     <deepLink app:uri="https://example.com/product/{productId}" />
+                            //   </fragment>
+                            // </navigation>
+
+                            // AndroidManifest.xml inside <activity>:
+                            // <nav-graph android:value="@navigation/nav_graph" />
+
+                            // TODO: Navigate into the nested auth graph from HomeFragment
+                            class HomeFragment : androidx.fragment.app.Fragment() {
+                                fun navigateToAuth() {
+                                    // TODO: Navigate to R.id.authGraph (enters at its startDestination)
+                                    findNavController().navigate(R.id.authGraph)
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "Nested navigation graph defined",
+                                pattern = "<navigation\\s+android:id=",
+                                hint = "Define a nested <navigation> element inside the main graph with its own startDestination",
+                            ),
+                            CodeValidationRule(
+                                name = "Navigate to nested graph by ID",
+                                pattern = "navigate\\s*\\(\\s*R\\.id\\.",
+                                hint = "Navigate to the nested graph using its resource ID as the destination",
+                            ),
+                            CodeValidationRule(
+                                name = "Deep link URI pattern declared in nav graph",
+                                pattern = "<deepLink\\s+app:uri=",
+                                hint = "Declare a <deepLink app:uri=\"https://example.com/path/{arg}\"/> inside the fragment destination",
+                            ),
+                            CodeValidationRule(
+                                name = "nav-graph tag in AndroidManifest",
+                                pattern = "<nav-graph\\s+android:value=",
+                                hint = "Add <nav-graph android:value=\"@navigation/nav_graph\"/> inside the <activity> tag in AndroidManifest.xml",
+                            ),
+                        ),
+                    ),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat2NavIntermediateExpected",
+                        codeStub = """
+                            import androidx.compose.foundation.layout.Column
+                            import androidx.compose.foundation.layout.Spacer
+                            import androidx.compose.foundation.layout.fillMaxSize
+                            import androidx.compose.foundation.layout.height
+                            import androidx.compose.foundation.layout.padding
+                            import androidx.compose.material3.Button
+                            import androidx.compose.material3.Text
+                            import androidx.compose.runtime.Composable
+                            import androidx.compose.ui.Alignment
+                            import androidx.compose.ui.Modifier
+                            import androidx.compose.ui.unit.dp
+                            import androidx.navigation.NavController
+
+                            // TODO: Implement the nested navigation UI showing the auth graph entry point
+                            // The screen should display:
+                            //  - A title "Welcome" at the top
+                            //  - A "Sign In" button that navigates into the auth nested graph
+                            //  - A "Register" button that navigates to the register destination
+
+                            @Composable
+                            fun NestedNavScreen(
+                                modifier: Modifier = Modifier,
+                                onSignInClick: () -> Unit,
+                                onRegisterClick: () -> Unit,
+                            ) {
+                                Column(
+                                    modifier = modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    // TODO: Add a Text composable with "Welcome"
+                                    Spacer(modifier = Modifier.height(32.dp))
+                                    // TODO: Add a Button with "Sign In" text that calls onSignInClick
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    // TODO: Add a Button with "Register" text that calls onRegisterClick
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "Column layout with fillMaxSize",
+                                pattern = "Column\\s*\\(",
+                                hint = "Use a Column composable as the root layout for the screen",
+                            ),
+                            CodeValidationRule(
+                                name = "Welcome title text present",
+                                pattern = "Text\\s*\\(\\s*[\"']Welcome[\"']",
+                                hint = "Add a Text(\"Welcome\") composable as the screen title",
+                            ),
+                            CodeValidationRule(
+                                name = "Sign In button present",
+                                pattern = "Button\\s*\\(",
+                                hint = "Add a Button composable for the Sign In action",
+                            ),
+                            CodeValidationRule(
+                                name = "Callbacks passed as lambdas",
+                                pattern = "on\\w+Click\\s*:\\s*\\(\\s*\\)\\s*->\\s*Unit",
+                                hint = "Accept navigation callbacks as lambda parameters instead of a NavController reference",
+                            ),
+                        ),
+                        referenceDescription = "A vertically centered screen with a 'Welcome' title, a 'Sign In' button, and a 'Register' button. Buttons are stacked vertically with equal spacing and navigate into the nested auth graph.",
+                    ),
                 )
             ),
             hints = listOf(
@@ -1045,7 +1625,80 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2NavAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2NavAdvancedTest",
+                        codeStub = """
+                            import androidx.lifecycle.ViewModel
+                            import androidx.lifecycle.viewModelScope
+                            import kotlinx.coroutines.flow.MutableSharedFlow
+                            import kotlinx.coroutines.flow.SharedFlow
+                            import kotlinx.coroutines.flow.asSharedFlow
+                            import kotlinx.coroutines.launch
+
+                            sealed interface AuthNavEvent {
+                                data object NavigateToHome : AuthNavEvent
+                                data object NavigateToOnboarding : AuthNavEvent
+                            }
+
+                            // TODO: Implement an AuthViewModel that emits navigation events via SharedFlow
+                            class AuthViewModel(
+                                private val authRepository: AuthRepository,
+                            ) : ViewModel() {
+
+                                // TODO: Declare a MutableSharedFlow with extraBufferCapacity = 1
+                                private val _navigationEvent = MutableSharedFlow<AuthNavEvent>(extraBufferCapacity = 1)
+                                // TODO: Expose as read-only SharedFlow
+                                val navigationEvent: SharedFlow<AuthNavEvent> = _navigationEvent.asSharedFlow()
+
+                                // TODO: Check auth state in init and emit the appropriate navigation event
+                                init {
+                                    viewModelScope.launch {
+                                        // TODO: Emit NavigateToHome if authenticated, NavigateToOnboarding otherwise
+                                    }
+                                }
+
+                                fun onLoginSuccess() {
+                                    // TODO: Emit NavigateToHome after successful login
+                                    _navigationEvent.tryEmit(AuthNavEvent.NavigateToHome)
+                                }
+                            }
+
+                            interface AuthRepository {
+                                suspend fun isAuthenticated(): Boolean
+                            }
+
+                            // In the Fragment, collect events with repeatOnLifecycle and use popUpTo:
+                            // findNavController().navigate(R.id.homeFragment, null,
+                            //     NavOptions.Builder().setPopUpTo(R.id.authGraph, inclusive = true).build())
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "MutableSharedFlow with extraBufferCapacity",
+                                pattern = "MutableSharedFlow\\s*<.*>\\s*\\(\\s*extraBufferCapacity\\s*=\\s*1",
+                                hint = "Use MutableSharedFlow(extraBufferCapacity = 1) so events are not dropped before the Fragment collects them",
+                            ),
+                            CodeValidationRule(
+                                name = "SharedFlow exposed with asSharedFlow()",
+                                pattern = "\\.asSharedFlow\\s*\\(\\s*\\)",
+                                hint = "Expose the navigation event flow using asSharedFlow() for a read-only view",
+                            ),
+                            CodeValidationRule(
+                                name = "popUpTo with inclusive = true",
+                                pattern = "setPopUpTo\\s*\\([^)]+inclusive\\s*=\\s*true",
+                                hint = "Use NavOptions.Builder().setPopUpTo(R.id.authGraph, inclusive = true) to clear the auth back stack",
+                            ),
+                            CodeValidationRule(
+                                name = "Navigation events collected with repeatOnLifecycle",
+                                pattern = "repeatOnLifecycle\\s*\\(",
+                                hint = "Collect navigation events inside repeatOnLifecycle(Lifecycle.State.STARTED) in the Fragment",
+                            ),
+                            CodeValidationRule(
+                                name = "tryEmit used to emit navigation event",
+                                pattern = "_\\w+\\.tryEmit\\s*\\(",
+                                hint = "Use tryEmit() on the MutableSharedFlow to emit events without blocking",
+                            ),
+                        ),
+                    ),
                     ValidationType.Checklist(
                         listOf(
                             ChecklistItem(
@@ -1147,7 +1800,88 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2NavExpertTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2NavExpertTest",
+                        codeStub = """
+                            import android.os.Bundle
+                            import androidx.fragment.app.Fragment
+                            import androidx.fragment.app.FragmentManager
+                            import androidx.navigation.NavDestination
+                            import androidx.navigation.NavOptions
+                            import androidx.navigation.Navigator
+
+                            // TODO: Implement a custom Navigator for a bottom sheet destination type
+                            // The @Navigator.Name value must match the XML element name in the nav graph
+                            @Navigator.Name("bottom_sheet")
+                            class BottomSheetNavigator(
+                                private val fragmentManager: FragmentManager,
+                                private val containerId: Int,
+                            ) : Navigator<BottomSheetNavigator.Destination>() {
+
+                                // TODO: Implement createDestination() returning a new Destination instance
+                                override fun createDestination(): Destination = Destination(this)
+
+                                // TODO: Implement navigate() — begin a Fragment transaction and return the destination
+                                override fun navigate(
+                                    destination: Destination,
+                                    args: Bundle?,
+                                    navOptions: NavOptions?,
+                                    navigatorExtras: Extras?,
+                                ): NavDestination? {
+                                    // TODO: Replace the container with the destination fragment
+                                    // TODO: Add to back stack and commit
+                                    // TODO: Return destination to signal success
+                                    return destination
+                                }
+
+                                // TODO: Implement popBackStack() to pop the Fragment back stack
+                                override fun popBackStack(): Boolean {
+                                    return if (fragmentManager.backStackEntryCount > 0) {
+                                        fragmentManager.popBackStack()
+                                        true
+                                    } else false
+                                }
+
+                                // TODO: Define a Destination inner class extending NavDestination
+                                @NavDestination.ClassType(Fragment::class)
+                                class Destination(navigator: Navigator<out NavDestination>) : NavDestination(navigator) {
+                                    // TODO: Store the fragment class reference
+                                    // TODO: Implement createFragment(args) to instantiate the fragment
+                                }
+                            }
+
+                            // Register before setGraph():
+                            // navController.navigatorProvider.addNavigator(customNavigator)
+                            // navController.setGraph(R.navigation.main_graph)
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "@Navigator.Name annotation present",
+                                pattern = "@Navigator\\.Name\\s*\\(",
+                                hint = "Annotate your Navigator subclass with @Navigator.Name(\"your_element_name\")",
+                            ),
+                            CodeValidationRule(
+                                name = "Navigator subclass extends Navigator<D>",
+                                pattern = ":\\s*Navigator\\s*<",
+                                hint = "Extend Navigator<D> where D is your custom NavDestination subclass",
+                            ),
+                            CodeValidationRule(
+                                name = "createDestination() overridden",
+                                pattern = "override\\s+fun\\s+createDestination\\s*\\(",
+                                hint = "Override createDestination() to return a new instance of your Destination class",
+                            ),
+                            CodeValidationRule(
+                                name = "navigate() returns the destination",
+                                pattern = "override\\s+fun\\s+navigate\\s*\\(",
+                                hint = "Override navigate() and return the NavDestination to signal successful navigation",
+                            ),
+                            CodeValidationRule(
+                                name = "Custom Navigator registered before setGraph()",
+                                pattern = "navigatorProvider\\.addNavigator\\s*\\(",
+                                hint = "Call navController.navigatorProvider.addNavigator(yourNavigator) before navController.setGraph()",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -1256,7 +1990,93 @@ internal fun buildCategory2Full(): Category = Category(
                 "Create the AppDatabase class with @Database annotation",
                 "Write tests using an in-memory Room database",
             ),
-            validationType = ValidationType.UnitTest("Cat2RoomJuniorTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2RoomJuniorTest",
+                codeStub = """
+                    import androidx.room.Dao
+                    import androidx.room.Database
+                    import androidx.room.Delete
+                    import androidx.room.Entity
+                    import androidx.room.Insert
+                    import androidx.room.OnConflictStrategy
+                    import androidx.room.PrimaryKey
+                    import androidx.room.Query
+                    import androidx.room.RoomDatabase
+                    import androidx.room.Update
+                    import kotlinx.coroutines.flow.Flow
+
+                    // TODO: Define a UserEntity data class mapped to the "users" table
+                    @Entity(tableName = "users")
+                    data class UserEntity(
+                        @PrimaryKey val id: String,
+                        // TODO: Add name and email fields
+                        val name: String,
+                        val email: String,
+                    )
+
+                    // TODO: Define a UserDao interface with CRUD operations
+                    @Dao
+                    interface UserDao {
+                        // TODO: insert with REPLACE conflict strategy (suspend function)
+                        @Insert(onConflict = OnConflictStrategy.REPLACE)
+                        suspend fun insert(user: UserEntity)
+
+                        // TODO: query user by ID (suspend, returns nullable UserEntity)
+                        @Query("SELECT * FROM users WHERE id = :id")
+                        suspend fun getUserById(id: String): UserEntity?
+
+                        // TODO: query all users as a Flow<List<UserEntity>> for live updates
+                        @Query("SELECT * FROM users")
+                        fun getAllUsers(): Flow<List<UserEntity>>
+
+                        // TODO: update a user record (suspend)
+                        @Update
+                        suspend fun update(user: UserEntity)
+
+                        // TODO: delete a user record (suspend)
+                        @Delete
+                        suspend fun delete(user: UserEntity)
+                    }
+
+                    // TODO: Define the AppDatabase abstract class
+                    @Database(entities = [UserEntity::class], version = 1, exportSchema = false)
+                    abstract class AppDatabase : RoomDatabase() {
+                        abstract fun userDao(): UserDao
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "@Entity annotation with tableName",
+                        pattern = "@Entity\\s*\\(\\s*tableName\\s*=",
+                        hint = "Annotate the data class with @Entity(tableName = \"users\")",
+                    ),
+                    CodeValidationRule(
+                        name = "@PrimaryKey defined on entity",
+                        pattern = "@PrimaryKey",
+                        hint = "Mark the primary key field with @PrimaryKey in the entity class",
+                    ),
+                    CodeValidationRule(
+                        name = "@Dao interface with CRUD methods",
+                        pattern = "@Dao",
+                        hint = "Create an interface annotated with @Dao containing the database operation methods",
+                    ),
+                    CodeValidationRule(
+                        name = "Flow used for getAllUsers observable query",
+                        pattern = "Flow\\s*<\\s*List\\s*<",
+                        hint = "Return Flow<List<UserEntity>> from getAllUsers() for lifecycle-aware observation",
+                    ),
+                    CodeValidationRule(
+                        name = "@Database annotation with entities and version",
+                        pattern = "@Database\\s*\\(",
+                        hint = "Annotate the abstract RoomDatabase subclass with @Database(entities = [...], version = N)",
+                    ),
+                    CodeValidationRule(
+                        name = "In-memory database used in tests",
+                        pattern = "inMemoryDatabaseBuilder",
+                        hint = "Use Room.inMemoryDatabaseBuilder() in tests for fast, isolated test databases",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Use suspend functions for one-shot operations and Flow for observable queries",
                 "Set exportSchema = false during development to avoid schema export warnings",
@@ -1318,7 +2138,100 @@ internal fun buildCategory2Full(): Category = Category(
                 "Implement a many-to-many relation using a @Junction entity",
                 "Test each relation query with an in-memory database seeded with test data",
             ),
-            validationType = ValidationType.UnitTest("Cat2RoomIntermediateTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2RoomIntermediateTest",
+                codeStub = """
+                    import androidx.room.Dao
+                    import androidx.room.Embedded
+                    import androidx.room.Entity
+                    import androidx.room.Junction
+                    import androidx.room.PrimaryKey
+                    import androidx.room.Query
+                    import androidx.room.Relation
+                    import androidx.room.Transaction
+
+                    // TODO: Define UserEntity and PostEntity with the correct foreign key setup
+                    @Entity(tableName = "users")
+                    data class UserEntity(@PrimaryKey val id: String, val name: String)
+
+                    @Entity(tableName = "posts")
+                    data class PostEntity(
+                        @PrimaryKey val id: String,
+                        val author_id: String, // foreign key referencing users.id
+                        val title: String,
+                    )
+
+                    // TODO: Define UserWithPosts using @Embedded and @Relation
+                    data class UserWithPosts(
+                        @Embedded val user: UserEntity,
+                        @Relation(
+                            parentColumn = "id",
+                            entityColumn = "author_id",
+                        )
+                        val posts: List<PostEntity>,
+                    )
+
+                    // TODO: Define entities for many-to-many (Student, Course, cross-reference)
+                    @Entity(tableName = "students")
+                    data class StudentEntity(@PrimaryKey val id: String, val name: String)
+
+                    @Entity(tableName = "courses")
+                    data class CourseEntity(@PrimaryKey val id: String, val title: String)
+
+                    @Entity(primaryKeys = ["student_id", "course_id"])
+                    data class StudentCourseCrossRef(val student_id: String, val course_id: String)
+
+                    // TODO: Define StudentWithCourses using @Junction
+                    data class StudentWithCourses(
+                        @Embedded val student: StudentEntity,
+                        @Relation(
+                            parentColumn = "id",
+                            entityColumn = "id",
+                            associateBy = Junction(StudentCourseCrossRef::class),
+                        )
+                        val courses: List<CourseEntity>,
+                    )
+
+                    @Dao
+                    interface RelationsDao {
+                        // TODO: Annotate with @Transaction for @Relation queries
+                        @Transaction
+                        @Query("SELECT * FROM users WHERE id = :userId")
+                        suspend fun getUserWithPosts(userId: String): UserWithPosts?
+
+                        @Transaction
+                        @Query("SELECT * FROM students WHERE id = :studentId")
+                        suspend fun getStudentWithCourses(studentId: String): StudentWithCourses?
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "@Relation annotation used for one-to-many",
+                        pattern = "@Relation\\s*\\(",
+                        hint = "Use @Relation(parentColumn = \"...\", entityColumn = \"...\") to define the relationship",
+                    ),
+                    CodeValidationRule(
+                        name = "@Embedded annotation used in holder class",
+                        pattern = "@Embedded",
+                        hint = "Mark the parent entity field in the holder class with @Embedded",
+                    ),
+                    CodeValidationRule(
+                        name = "@Transaction required on @Relation queries",
+                        pattern = "@Transaction",
+                        hint = "Always annotate @Relation query methods with @Transaction to prevent inconsistent reads",
+                    ),
+                    CodeValidationRule(
+                        name = "@Junction used for many-to-many",
+                        pattern = "associateBy\\s*=\\s*Junction\\s*\\(",
+                        hint = "Use associateBy = Junction(CrossRef::class) in @Relation for many-to-many relationships",
+                    ),
+                    CodeValidationRule(
+                        name = "Cross-reference entity with composite primary key",
+                        pattern = "@Entity\\s*\\(\\s*primaryKeys\\s*=",
+                        hint = "Define the junction entity with @Entity(primaryKeys = [\"col1\", \"col2\"])",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "@Transaction is mandatory for @Relation queries — omitting it produces a Lint warning and can cause inconsistent reads",
                 "The parentColumn in @Relation refers to the column in the @Embedded entity; entityColumn refers to the foreign key in the related entity",
@@ -1392,7 +2305,83 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2RoomAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2RoomAdvancedTest",
+                        codeStub = """
+                            import androidx.room.Dao
+                            import androidx.room.Database
+                            import androidx.room.Entity
+                            import androidx.room.Fts4
+                            import androidx.room.PrimaryKey
+                            import androidx.room.ColumnInfo
+                            import androidx.room.Query
+                            import androidx.room.RoomDatabase
+                            import androidx.sqlite.db.SupportSQLiteDatabase
+                            import androidx.room.migration.Migration
+
+                            // TODO: Define MIGRATION_1_2 that adds a phone_number column to the users table
+                            val MIGRATION_1_2 = object : Migration(1, 2) {
+                                override fun migrate(database: SupportSQLiteDatabase) {
+                                    // TODO: Execute ALTER TABLE SQL to add the column
+                                    database.execSQL("ALTER TABLE users ADD COLUMN phone_number TEXT")
+                                }
+                            }
+
+                            // TODO: Define MIGRATION_2_3 that creates a new notes table
+                            val MIGRATION_2_3 = object : Migration(2, 3) {
+                                override fun migrate(database: SupportSQLiteDatabase) {
+                                    // TODO: Execute CREATE TABLE SQL for the notes table
+                                }
+                            }
+
+                            // TODO: Define an FTS4 entity for full-text search on notes
+                            @Fts4
+                            @Entity(tableName = "notes_fts")
+                            data class NotesFts(
+                                @PrimaryKey @ColumnInfo(name = "rowid") val rowId: Int = 0,
+                                val content: String,
+                            )
+
+                            @Dao
+                            interface NotesDao {
+                                // TODO: Write a MATCH query for FTS full-text search
+                                @Query("SELECT * FROM notes_fts WHERE notes_fts MATCH :query")
+                                suspend fun search(query: String): List<NotesFts>
+                            }
+
+                            // Register migrations:
+                            // Room.databaseBuilder(context, AppDatabase::class.java, "app.db")
+                            //     .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                            //     .build()
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "Migration object with correct version pair",
+                                pattern = "object\\s*:\\s*Migration\\s*\\(\\s*\\d+\\s*,\\s*\\d+\\s*\\)",
+                                hint = "Create a Migration(fromVersion, toVersion) object with the migrate() function",
+                            ),
+                            CodeValidationRule(
+                                name = "ALTER TABLE SQL in migration",
+                                pattern = "ALTER\\s+TABLE",
+                                hint = "Use database.execSQL(\"ALTER TABLE ...\") to add a column in the migration",
+                            ),
+                            CodeValidationRule(
+                                name = "@Fts4 annotation on entity",
+                                pattern = "@Fts4",
+                                hint = "Annotate the FTS entity with @Fts4 (or @Fts5) to enable full-text search indexing",
+                            ),
+                            CodeValidationRule(
+                                name = "MATCH operator used in FTS query",
+                                pattern = "MATCH\\s*:",
+                                hint = "Use the SQL MATCH operator in the @Query: WHERE notes_fts MATCH :query",
+                            ),
+                            CodeValidationRule(
+                                name = "addMigrations() called on database builder",
+                                pattern = "addMigrations\\s*\\(",
+                                hint = "Register migrations by calling .addMigrations(MIGRATION_1_2, MIGRATION_2_3) on the database builder",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -1630,7 +2619,97 @@ internal fun buildCategory2Full(): Category = Category(
                 "Expose the paged data as a Flow<PagingData<T>> from the repository",
                 "Cache the Flow in the ViewModel using cachedIn(viewModelScope)",
             ),
-            validationType = ValidationType.UnitTest("Cat2PagingJuniorTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2PagingJuniorTest",
+                codeStub = """
+                    import androidx.paging.PagingSource
+                    import androidx.paging.PagingState
+                    import androidx.paging.Pager
+                    import androidx.paging.PagingConfig
+                    import androidx.paging.PagingData
+                    import androidx.paging.cachedIn
+                    import androidx.lifecycle.ViewModel
+                    import androidx.lifecycle.viewModelScope
+                    import kotlinx.coroutines.flow.Flow
+                    import java.io.IOException
+
+                    data class Post(val id: String, val title: String)
+
+                    interface PostsApi {
+                        suspend fun getPosts(page: Int, pageSize: Int): PostsResponse
+                    }
+
+                    data class PostsResponse(val posts: List<Post>)
+
+                    // TODO: Implement a PagingSource that loads paginated posts from PostsApi
+                    class PostsPagingSource(private val api: PostsApi) : PagingSource<Int, Post>() {
+
+                        override suspend fun load(params: LoadParams<Int>): LoadResult<Int, Post> {
+                            val page = params.key ?: 1
+                            return try {
+                                val response = api.getPosts(page = page, pageSize = params.loadSize)
+                                LoadResult.Page(
+                                    data = response.posts,
+                                    // TODO: Set prevKey to null on first page, page - 1 otherwise
+                                    prevKey = if (page == 1) null else page - 1,
+                                    // TODO: Set nextKey to null when response is empty (end of data)
+                                    nextKey = if (response.posts.isEmpty()) null else page + 1,
+                                )
+                            } catch (e: IOException) {
+                                LoadResult.Error(e)
+                            }
+                        }
+
+                        // TODO: Implement getRefreshKey() for scroll position restoration
+                        override fun getRefreshKey(state: PagingState<Int, Post>): Int? {
+                            return state.anchorPosition?.let { anchor ->
+                                state.closestPageToPosition(anchor)?.prevKey?.plus(1)
+                                    ?: state.closestPageToPosition(anchor)?.nextKey?.minus(1)
+                            }
+                        }
+                    }
+
+                    // TODO: Expose paged data as a Flow<PagingData<Post>> from repository
+                    class PostsRepository(private val api: PostsApi) {
+                        fun getPostsStream(): Flow<PagingData<Post>> = Pager(
+                            config = PagingConfig(pageSize = 20, enablePlaceholders = false),
+                            pagingSourceFactory = { PostsPagingSource(api) },
+                        ).flow
+                    }
+
+                    // TODO: Cache the Flow in the ViewModel using cachedIn(viewModelScope)
+                    class PostsViewModel(private val repository: PostsRepository) : ViewModel() {
+                        val postsFlow = repository.getPostsStream().cachedIn(viewModelScope)
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "PagingSource subclass implemented",
+                        pattern = "class\\s+\\w+\\s*:\\s*PagingSource\\s*<",
+                        hint = "Extend PagingSource<Int, YourItem> and implement load() and getRefreshKey()",
+                    ),
+                    CodeValidationRule(
+                        name = "LoadResult.Page returned on success",
+                        pattern = "LoadResult\\.Page\\s*\\(",
+                        hint = "Return LoadResult.Page(data, prevKey, nextKey) when the API call succeeds",
+                    ),
+                    CodeValidationRule(
+                        name = "LoadResult.Error returned on failure",
+                        pattern = "LoadResult\\.Error\\s*\\(",
+                        hint = "Return LoadResult.Error(exception) in catch blocks for network or HTTP failures",
+                    ),
+                    CodeValidationRule(
+                        name = "getRefreshKey() implemented",
+                        pattern = "override\\s+fun\\s+getRefreshKey\\s*\\(",
+                        hint = "Implement getRefreshKey() using anchorPosition and closestPageToPosition() for scroll restoration",
+                    ),
+                    CodeValidationRule(
+                        name = "cachedIn(viewModelScope) applied in ViewModel",
+                        pattern = "\\.cachedIn\\s*\\(\\s*viewModelScope\\s*\\)",
+                        hint = "Call .cachedIn(viewModelScope) on the Flow<PagingData<T>> in the ViewModel to survive configuration changes",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "prevKey = null on the first page signals to Paging that there are no more pages in the prepend direction",
                 "nextKey = null signals the end of the data set — Paging stops requesting more pages",
@@ -1702,8 +2781,175 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2PagingIntermediateTest"),
-                    ValidationType.VisualComparison("Cat2PagingIntermediateExpected"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2PagingIntermediateTest",
+                        codeStub = """
+                            import androidx.paging.ExperimentalPagingApi
+                            import androidx.paging.LoadType
+                            import androidx.paging.PagingState
+                            import androidx.paging.RemoteMediator
+                            import androidx.room.withTransaction
+                            import java.io.IOException
+
+                            @Entity(tableName = "posts")
+                            data class PostEntity(val id: String, val title: String)
+
+                            // TODO: Implement a RemoteMediator that fetches from network and stores in Room
+                            @OptIn(ExperimentalPagingApi::class)
+                            class PostsRemoteMediator(
+                                private val api: PostsApi,
+                                private val database: AppDatabase,
+                            ) : RemoteMediator<Int, PostEntity>() {
+
+                                override suspend fun load(
+                                    loadType: LoadType,
+                                    state: PagingState<Int, PostEntity>,
+                                ): MediatorResult {
+                                    val page = when (loadType) {
+                                        // TODO: REFRESH always starts at page 1
+                                        LoadType.REFRESH -> 1
+                                        // TODO: Return Success(endOfPaginationReached = true) for PREPEND
+                                        LoadType.PREPEND -> return MediatorResult.Success(endOfPaginationReached = true)
+                                        LoadType.APPEND -> {
+                                            // TODO: Get the last loaded item to determine next page
+                                            val lastItem = state.lastItemOrNull()
+                                                ?: return MediatorResult.Success(endOfPaginationReached = true)
+                                            // TODO: Calculate next page from lastItem
+                                            getNextPageForItem(lastItem)
+                                        }
+                                    }
+
+                                    return try {
+                                        val posts = api.getPosts(page = page, pageSize = state.config.pageSize)
+                                        // TODO: Use database.withTransaction to atomically clear and insert
+                                        database.withTransaction {
+                                            if (loadType == LoadType.REFRESH) {
+                                                // TODO: Clear all cached posts on REFRESH
+                                                database.postDao().deleteAll()
+                                            }
+                                            database.postDao().insertAll(posts.map { it.toEntity() })
+                                        }
+                                        MediatorResult.Success(endOfPaginationReached = posts.isEmpty())
+                                    } catch (e: IOException) {
+                                        MediatorResult.Error(e)
+                                    }
+                                }
+
+                                private fun getNextPageForItem(item: PostEntity): Int = TODO()
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "@OptIn(ExperimentalPagingApi::class) applied",
+                                pattern = "@OptIn\\s*\\(\\s*ExperimentalPagingApi",
+                                hint = "RemoteMediator is experimental — add @OptIn(ExperimentalPagingApi::class) to the class",
+                            ),
+                            CodeValidationRule(
+                                name = "All three LoadType cases handled",
+                                pattern = "LoadType\\.REFRESH",
+                                hint = "Handle REFRESH, PREPEND, and APPEND in the when expression",
+                            ),
+                            CodeValidationRule(
+                                name = "Cache cleared on REFRESH",
+                                pattern = "loadType\\s*==\\s*LoadType\\.REFRESH",
+                                hint = "Check loadType == LoadType.REFRESH inside withTransaction and delete all cached rows",
+                            ),
+                            CodeValidationRule(
+                                name = "database.withTransaction() wraps Room writes",
+                                pattern = "database\\.withTransaction\\s*\\{",
+                                hint = "Wrap all Room insertions and deletions in database.withTransaction { } for atomicity",
+                            ),
+                            CodeValidationRule(
+                                name = "MediatorResult returned correctly",
+                                pattern = "MediatorResult\\.(?:Success|Error)",
+                                hint = "Return MediatorResult.Success(endOfPaginationReached = ...) on success, MediatorResult.Error(e) on failure",
+                            ),
+                        ),
+                    ),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat2PagingIntermediateExpected",
+                        codeStub = """
+                            import androidx.compose.foundation.layout.Box
+                            import androidx.compose.foundation.layout.fillMaxSize
+                            import androidx.compose.foundation.layout.fillMaxWidth
+                            import androidx.compose.foundation.layout.padding
+                            import androidx.compose.foundation.lazy.LazyColumn
+                            import androidx.compose.material3.CircularProgressIndicator
+                            import androidx.compose.material3.Text
+                            import androidx.compose.runtime.Composable
+                            import androidx.compose.ui.Alignment
+                            import androidx.compose.ui.Modifier
+                            import androidx.compose.ui.unit.dp
+                            import androidx.paging.LoadState
+                            import androidx.paging.compose.LazyPagingItems
+                            import androidx.paging.compose.itemKey
+
+                            // TODO: Implement the paged post list screen with loading and error states
+                            @Composable
+                            fun PagedPostsScreen(
+                                modifier: Modifier = Modifier,
+                                lazyPagingItems: LazyPagingItems<PostEntity>,
+                            ) {
+                                Box(modifier = modifier.fillMaxSize()) {
+                                    // TODO: Show CircularProgressIndicator when loadState.refresh is Loading
+                                    if (lazyPagingItems.loadState.refresh is LoadState.Loading) {
+                                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                                    }
+
+                                    // TODO: Show error message with retry button when loadState.refresh is Error
+                                    if (lazyPagingItems.loadState.refresh is LoadState.Error) {
+                                        // TODO: Display error text and a Retry button
+                                    }
+
+                                    // TODO: LazyColumn displaying paged items with itemKey for stable keys
+                                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                        items(
+                                            count = lazyPagingItems.itemCount,
+                                            key = lazyPagingItems.itemKey { it.id },
+                                        ) { index ->
+                                            val post = lazyPagingItems[index]
+                                            // TODO: Render each post item or a placeholder when post is null
+                                            Text(text = post?.title ?: "Loading...")
+                                        }
+
+                                        // TODO: Show append loading footer at the bottom of the list
+                                        if (lazyPagingItems.loadState.append is LoadState.Loading) {
+                                            item {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(16.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "LazyColumn used for paged list",
+                                pattern = "LazyColumn\\s*\\(",
+                                hint = "Use LazyColumn for infinite scrolling with paged items",
+                            ),
+                            CodeValidationRule(
+                                name = "Loading state shown with CircularProgressIndicator",
+                                pattern = "CircularProgressIndicator\\s*\\(",
+                                hint = "Show a CircularProgressIndicator when loadState.refresh is LoadState.Loading",
+                            ),
+                            CodeValidationRule(
+                                name = "itemKey used for stable item identity",
+                                pattern = "itemKey\\s*\\{",
+                                hint = "Pass key = lazyPagingItems.itemKey { it.id } to items() for stable recomposition",
+                            ),
+                            CodeValidationRule(
+                                name = "Append loading footer shown",
+                                pattern = "loadState\\.append",
+                                hint = "Check lazyPagingItems.loadState.append to show a loading indicator during page appends",
+                            ),
+                        ),
+                        referenceDescription = "A full-screen LazyColumn showing a list of posts loaded via RemoteMediator. A centered CircularProgressIndicator covers the screen during initial load. An error banner with a Retry button appears on refresh failure. A smaller loading spinner appears at the bottom of the list during page appends.",
+                    ),
                 )
             ),
             hints = listOf(
@@ -1767,7 +3013,105 @@ internal fun buildCategory2Full(): Category = Category(
                 "Implement a PagingDataAdapter that handles multiple view types",
                 "Apply the transformation before cachedIn() in the ViewModel",
             ),
-            validationType = ValidationType.UnitTest("Cat2PagingAdvancedTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2PagingAdvancedTest",
+                codeStub = """
+                    import androidx.paging.PagingDataAdapter
+                    import androidx.paging.insertSeparators
+                    import androidx.paging.map
+                    import androidx.recyclerview.widget.DiffUtil
+                    import androidx.recyclerview.widget.RecyclerView
+                    import kotlinx.coroutines.flow.map
+
+                    data class Post(val id: String, val date: String, val title: String)
+
+                    // TODO: Define a sealed UiModel with PostItem and SeparatorItem variants
+                    sealed interface UiModel {
+                        data class PostItem(val post: Post) : UiModel
+                        data class SeparatorItem(val label: String) : UiModel
+                    }
+
+                    // TODO: Apply insertSeparators() in the ViewModel to group posts by date
+                    // Apply BEFORE cachedIn():
+                    // repository.getPostsStream()
+                    //     .map { pagingData ->
+                    //         pagingData.map { post -> UiModel.PostItem(post) }
+                    //     }
+                    //     .map { pagingData ->
+                    //         pagingData.insertSeparators { before: UiModel.PostItem?, after: UiModel.PostItem? ->
+                    //             when {
+                    //                 before == null -> UiModel.SeparatorItem("Today")
+                    //                 after == null -> null
+                    //                 before.post.date != after.post.date -> UiModel.SeparatorItem(after.post.date)
+                    //                 else -> null
+                    //             }
+                    //         }
+                    //     }
+                    //     .cachedIn(viewModelScope)
+
+                    // TODO: Implement a PagingDataAdapter that handles PostItem and SeparatorItem view types
+                    class PostsAdapter : PagingDataAdapter<UiModel, RecyclerView.ViewHolder>(COMPARATOR) {
+
+                        companion object {
+                            private const val VIEW_TYPE_POST = 0
+                            private const val VIEW_TYPE_SEPARATOR = 1
+
+                            val COMPARATOR = object : DiffUtil.ItemCallback<UiModel>() {
+                                override fun areItemsTheSame(oldItem: UiModel, newItem: UiModel): Boolean {
+                                    // TODO: Compare by identity (e.g., post.id or separator label)
+                                    return oldItem == newItem
+                                }
+                                override fun areContentsTheSame(oldItem: UiModel, newItem: UiModel): Boolean {
+                                    // TODO: Use structural equality
+                                    return oldItem == newItem
+                                }
+                            }
+                        }
+
+                        // TODO: Implement getItemViewType() to return different view types
+                        override fun getItemViewType(position: Int): Int = when (getItem(position)) {
+                            is UiModel.PostItem -> VIEW_TYPE_POST
+                            is UiModel.SeparatorItem -> VIEW_TYPE_SEPARATOR
+                            null -> throw IllegalStateException("Unknown item at position ${'$'}position")
+                        }
+
+                        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                            TODO("Create ViewHolder based on viewType")
+                        }
+
+                        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                            TODO("Bind item based on holder type")
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Sealed UiModel with PostItem and SeparatorItem",
+                        pattern = "sealed\\s+(?:class|interface)\\s+UiModel",
+                        hint = "Define a sealed interface UiModel with PostItem and SeparatorItem subtypes",
+                    ),
+                    CodeValidationRule(
+                        name = "insertSeparators() called on PagingData",
+                        pattern = "\\.insertSeparators\\s*\\{",
+                        hint = "Call pagingData.insertSeparators { before, after -> } to add separator items between posts",
+                    ),
+                    CodeValidationRule(
+                        name = "PagingData.map() applied before insertSeparators",
+                        pattern = "pagingData\\.map\\s*\\{",
+                        hint = "Transform Post items to UiModel.PostItem using pagingData.map { } before calling insertSeparators",
+                    ),
+                    CodeValidationRule(
+                        name = "getItemViewType() returns different types",
+                        pattern = "override\\s+fun\\s+getItemViewType\\s*\\(",
+                        hint = "Override getItemViewType() in the adapter to return different constants for PostItem and SeparatorItem",
+                    ),
+                    CodeValidationRule(
+                        name = "Transformations applied before cachedIn()",
+                        pattern = "\\.cachedIn\\s*\\(\\s*viewModelScope\\s*\\)",
+                        hint = "Apply all PagingData transformations (.map, .insertSeparators) before .cachedIn(viewModelScope)",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Use a sealed class or sealed interface as the item type to represent heterogeneous list items",
                 "The DiffCallback in PagingDataAdapter must handle all item subtypes correctly",
@@ -1952,7 +3296,88 @@ internal fun buildCategory2Full(): Category = Category(
                 "Enqueue a OneTimeWorkRequest with network connectivity constraints",
                 "Write a unit test using TestWorkerBuilder to test the worker in isolation",
             ),
-            validationType = ValidationType.UnitTest("Cat2WorkJuniorTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2WorkJuniorTest",
+                codeStub = """
+                    import android.content.Context
+                    import androidx.work.CoroutineWorker
+                    import androidx.work.Data
+                    import androidx.work.OneTimeWorkRequestBuilder
+                    import androidx.work.WorkManager
+                    import androidx.work.WorkerParameters
+                    import androidx.work.Constraints
+                    import androidx.work.NetworkType
+                    import androidx.work.workDataOf
+                    import java.io.IOException
+
+                    // TODO: Implement a CoroutineWorker that reads input data and performs a network sync
+                    class SyncWorker(
+                        context: Context,
+                        params: WorkerParameters,
+                    ) : CoroutineWorker(context, params) {
+
+                        override suspend fun doWork(): Result {
+                            // TODO: Read user_id from inputData, return failure if missing
+                            val userId = inputData.getString("user_id") ?: return Result.failure()
+                            return try {
+                                // TODO: Perform the suspending sync operation
+                                // repository.syncUser(userId)
+                                Result.success()
+                            } catch (e: IOException) {
+                                // TODO: Retry on transient failures, fail after max retries
+                                if (runAttemptCount < 3) Result.retry() else Result.failure()
+                            }
+                        }
+                    }
+
+                    // TODO: Enqueue a OneTimeWorkRequest with network constraint
+                    fun enqueueSyncWork(context: Context, userId: String) {
+                        val inputData = workDataOf("user_id" to userId)
+                        val syncRequest = OneTimeWorkRequestBuilder<SyncWorker>()
+                            .setInputData(inputData)
+                            .setConstraints(
+                                Constraints.Builder()
+                                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                                    .build()
+                            )
+                            .build()
+
+                        WorkManager.getInstance(context).enqueue(syncRequest)
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "CoroutineWorker subclass implemented",
+                        pattern = "class\\s+\\w+\\s*\\([^)]*\\)\\s*:\\s*CoroutineWorker\\s*\\(",
+                        hint = "Extend CoroutineWorker(context, params) and override suspend fun doWork(): Result",
+                    ),
+                    CodeValidationRule(
+                        name = "Input data read from inputData",
+                        pattern = "inputData\\.getString\\s*\\(",
+                        hint = "Read the user_id from inputData.getString(\"user_id\") and return Result.failure() if null",
+                    ),
+                    CodeValidationRule(
+                        name = "Result.retry() returned on transient failure",
+                        pattern = "Result\\.retry\\s*\\(\\s*\\)",
+                        hint = "Return Result.retry() for transient failures and Result.failure() after max retries",
+                    ),
+                    CodeValidationRule(
+                        name = "runAttemptCount used to limit retries",
+                        pattern = "runAttemptCount",
+                        hint = "Check runAttemptCount < maxRetries to decide between retry and permanent failure",
+                    ),
+                    CodeValidationRule(
+                        name = "Network constraint set on WorkRequest",
+                        pattern = "setRequiredNetworkType\\s*\\(\\s*NetworkType\\.CONNECTED",
+                        hint = "Add Constraints requiring NetworkType.CONNECTED to the OneTimeWorkRequestBuilder",
+                    ),
+                    CodeValidationRule(
+                        name = "workDataOf() used to build input data",
+                        pattern = "workDataOf\\s*\\(",
+                        hint = "Use workDataOf(\"key\" to value) to build the input Data for the WorkRequest",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Use workDataOf() to build input Data — it accepts vararg Pairs",
                 "TestWorkerBuilder.from(context, SyncWorker::class.java).build().doWork() runs the worker synchronously in tests",
@@ -2017,7 +3442,97 @@ internal fun buildCategory2Full(): Category = Category(
                 "Apply different constraints to each step in the chain",
                 "Use beginUniqueWork() with ExistingWorkPolicy.KEEP to prevent duplicate chains",
             ),
-            validationType = ValidationType.UnitTest("Cat2WorkIntermediateTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat2WorkIntermediateTest",
+                codeStub = """
+                    import android.content.Context
+                    import androidx.work.CoroutineWorker
+                    import androidx.work.ExistingWorkPolicy
+                    import androidx.work.OneTimeWorkRequestBuilder
+                    import androidx.work.WorkManager
+                    import androidx.work.WorkerParameters
+                    import androidx.work.Constraints
+                    import androidx.work.NetworkType
+                    import androidx.work.workDataOf
+
+                    // TODO: Implement DownloadWorker that passes a file path to the next worker
+                    class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+                        override suspend fun doWork(): Result {
+                            // TODO: Download the file and return success with the file path as output data
+                            val filePath = "/data/downloads/file.zip"
+                            return Result.success(workDataOf("file_path" to filePath))
+                        }
+                    }
+
+                    // TODO: Implement ProcessWorker that reads the file path from inputData
+                    class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+                        override suspend fun doWork(): Result {
+                            // TODO: Read file_path from inputData, process the file
+                            val filePath = inputData.getString("file_path") ?: return Result.failure()
+                            return Result.success(workDataOf("processed_path" to filePath))
+                        }
+                    }
+
+                    // TODO: Implement UploadWorker that reads the processed file path
+                    class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+                        override suspend fun doWork(): Result {
+                            val processedPath = inputData.getString("processed_path") ?: return Result.failure()
+                            // TODO: Upload the processed file
+                            return Result.success()
+                        }
+                    }
+
+                    // TODO: Build a sequential 3-step chain with unique work policy
+                    fun enqueueWorkChain(context: Context) {
+                        val downloadRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
+                            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                            .build()
+                        val processRequest = OneTimeWorkRequestBuilder<ProcessWorker>().build()
+                        val uploadRequest = OneTimeWorkRequestBuilder<UploadWorker>()
+                            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+                            .build()
+
+                        // TODO: Use beginUniqueWork with ExistingWorkPolicy.KEEP
+                        WorkManager.getInstance(context)
+                            .beginUniqueWork("sync_chain", ExistingWorkPolicy.KEEP, downloadRequest)
+                            .then(processRequest)
+                            .then(uploadRequest)
+                            .enqueue()
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Three workers defined in sequence",
+                        pattern = "class\\s+(?:Download|Process|Upload)Worker",
+                        hint = "Implement three separate CoroutineWorker subclasses: Download, Process, and Upload",
+                    ),
+                    CodeValidationRule(
+                        name = "Output data passed between workers",
+                        pattern = "Result\\.success\\s*\\(\\s*workDataOf\\s*\\(",
+                        hint = "Use Result.success(workDataOf(\"key\" to value)) to pass data to the next worker in the chain",
+                    ),
+                    CodeValidationRule(
+                        name = "Input data read in downstream workers",
+                        pattern = "inputData\\.getString\\s*\\(",
+                        hint = "Read the output of the previous worker from inputData in each downstream worker",
+                    ),
+                    CodeValidationRule(
+                        name = "beginUniqueWork() used for the chain",
+                        pattern = "beginUniqueWork\\s*\\(",
+                        hint = "Use WorkManager.beginUniqueWork(\"name\", ExistingWorkPolicy.KEEP, firstRequest) to prevent duplicate chains",
+                    ),
+                    CodeValidationRule(
+                        name = "ExistingWorkPolicy.KEEP used",
+                        pattern = "ExistingWorkPolicy\\.KEEP",
+                        hint = "Pass ExistingWorkPolicy.KEEP so a running chain is not cancelled when enqueued again",
+                    ),
+                    CodeValidationRule(
+                        name = "Different constraints applied per step",
+                        pattern = "setConstraints\\s*\\(",
+                        hint = "Apply different Constraints to each WorkRequest — e.g., CONNECTED for download, UNMETERED for upload",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Use Result.success(workDataOf(\"key\" to value)) to pass data to the next worker",
                 "In tests, use TestListenableWorkerBuilder to build workers with pre-configured inputData",
@@ -2085,7 +3600,92 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2WorkAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2WorkAdvancedTest",
+                        codeStub = """
+                            import android.content.Context
+                            import androidx.work.BackoffPolicy
+                            import androidx.work.Constraints
+                            import androidx.work.CoroutineWorker
+                            import androidx.work.ExistingPeriodicWorkPolicy
+                            import androidx.work.NetworkType
+                            import androidx.work.OneTimeWorkRequestBuilder
+                            import androidx.work.PeriodicWorkRequestBuilder
+                            import androidx.work.WorkManager
+                            import androidx.work.WorkRequest
+                            import androidx.work.WorkerParameters
+                            import java.util.concurrent.TimeUnit
+
+                            class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+                                override suspend fun doWork(): Result = Result.success()
+                            }
+
+                            // TODO: Schedule a PeriodicWorkRequest with 1-hour interval and 15-minute flex window
+                            fun schedulePeriodicSync(context: Context) {
+                                val periodicSync = PeriodicWorkRequestBuilder<SyncWorker>(
+                                    repeatInterval = 1,
+                                    repeatIntervalTimeUnit = TimeUnit.HOURS,
+                                    flexTimeInterval = 15,
+                                    flexTimeIntervalUnit = TimeUnit.MINUTES,
+                                )
+                                    .setConstraints(
+                                        Constraints.Builder()
+                                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                                            .build()
+                                    )
+                                    .build()
+
+                                // TODO: Use enqueueUniquePeriodicWork with ExistingPeriodicWorkPolicy.KEEP
+                                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                                    "periodic_sync",
+                                    ExistingPeriodicWorkPolicy.KEEP,
+                                    periodicSync,
+                                )
+                            }
+
+                            // TODO: Configure EXPONENTIAL backoff for a one-time retry request
+                            fun buildRetryableRequest(): androidx.work.OneTimeWorkRequest {
+                                return OneTimeWorkRequestBuilder<SyncWorker>()
+                                    .setBackoffCriteria(
+                                        BackoffPolicy.EXPONENTIAL,
+                                        WorkRequest.MIN_BACKOFF_MILLIS,
+                                        TimeUnit.MILLISECONDS,
+                                    )
+                                    .build()
+                            }
+
+                            // In tests, advance time with TestDriver:
+                            // val testDriver = WorkManagerTestInitHelper.getTestDriver(context)!!
+                            // testDriver.setPeriodDelayMet(periodicRequest.id)
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "PeriodicWorkRequestBuilder used",
+                                pattern = "PeriodicWorkRequestBuilder\\s*<",
+                                hint = "Use PeriodicWorkRequestBuilder<Worker>(interval, timeUnit) to create a repeating request",
+                            ),
+                            CodeValidationRule(
+                                name = "Flex window configured",
+                                pattern = "flexTimeInterval\\s*=",
+                                hint = "Configure a flex window by passing flexTimeInterval and flexTimeIntervalUnit to the builder",
+                            ),
+                            CodeValidationRule(
+                                name = "enqueueUniquePeriodicWork with KEEP policy",
+                                pattern = "enqueueUniquePeriodicWork\\s*\\(",
+                                hint = "Use enqueueUniquePeriodicWork(\"name\", ExistingPeriodicWorkPolicy.KEEP, request)",
+                            ),
+                            CodeValidationRule(
+                                name = "EXPONENTIAL BackoffPolicy configured",
+                                pattern = "BackoffPolicy\\.EXPONENTIAL",
+                                hint = "Use setBackoffCriteria(BackoffPolicy.EXPONENTIAL, delay, timeUnit) for exponential retry delays",
+                            ),
+                            CodeValidationRule(
+                                name = "TestDriver used to advance period in tests",
+                                pattern = "setPeriodDelayMet\\s*\\(",
+                                hint = "Call testDriver.setPeriodDelayMet(requestId) in tests to trigger the next periodic execution",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(
@@ -2204,7 +3804,85 @@ internal fun buildCategory2Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 listOf(
-                    ValidationType.UnitTest("Cat2WorkExpertTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat2WorkExpertTest",
+                        codeStub = """
+                            import android.content.Context
+                            import androidx.hilt.work.HiltWorker
+                            import androidx.work.Configuration
+                            import androidx.work.CoroutineWorker
+                            import androidx.work.WorkManager
+                            import androidx.work.WorkerParameters
+                            import dagger.assisted.Assisted
+                            import dagger.assisted.AssistedInject
+
+                            // TODO: Annotate with @HiltWorker and use @AssistedInject constructor
+                            @HiltWorker
+                            class SyncWorker @AssistedInject constructor(
+                                @Assisted context: Context,
+                                @Assisted params: WorkerParameters,
+                                // TODO: Inject a repository dependency (not @Assisted)
+                                private val repository: UserRepository,
+                            ) : CoroutineWorker(context, params) {
+
+                                override suspend fun doWork(): Result {
+                                    return try {
+                                        repository.sync()
+                                        Result.success()
+                                    } catch (e: java.io.IOException) {
+                                        if (runAttemptCount < 3) Result.retry() else Result.failure()
+                                    }
+                                }
+                            }
+
+                            interface UserRepository {
+                                suspend fun sync()
+                            }
+
+                            // TODO: In your Application class, initialize WorkManager with HiltWorkerFactory
+                            // @HiltAndroidApp
+                            // class MyApplication : Application(), Configuration.Provider {
+                            //     @Inject lateinit var workerFactory: HiltWorkerFactory
+                            //
+                            //     override fun getWorkManagerConfiguration() = Configuration.Builder()
+                            //         .setWorkerFactory(workerFactory)
+                            //         .build()
+                            // }
+
+                            // AndroidManifest.xml — disable auto-init:
+                            // <provider
+                            //     android:name="androidx.startup.InitializationProvider"
+                            //     android:authorities="${'$'}{applicationId}.androidx-startup"
+                            //     tools:node="remove" />
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "@HiltWorker annotation present",
+                                pattern = "@HiltWorker",
+                                hint = "Annotate the CoroutineWorker class with @HiltWorker to enable Hilt injection",
+                            ),
+                            CodeValidationRule(
+                                name = "@AssistedInject constructor used",
+                                pattern = "@AssistedInject\\s+constructor",
+                                hint = "Use @AssistedInject constructor instead of @Inject for HiltWorker",
+                            ),
+                            CodeValidationRule(
+                                name = "Context and WorkerParameters annotated with @Assisted",
+                                pattern = "@Assisted\\s+(?:context|params)",
+                                hint = "Annotate Context and WorkerParameters parameters with @Assisted in the constructor",
+                            ),
+                            CodeValidationRule(
+                                name = "WorkManager auto-init disabled in manifest",
+                                pattern = "tools:node\\s*=\\s*[\"']remove[\"']",
+                                hint = "Add tools:node=\"remove\" to the InitializationProvider in AndroidManifest.xml",
+                            ),
+                            CodeValidationRule(
+                                name = "HiltWorkerFactory used in Configuration",
+                                pattern = "HiltWorkerFactory",
+                                hint = "Inject HiltWorkerFactory and pass it to Configuration.Builder().setWorkerFactory()",
+                            ),
+                        ),
+                    ),
                     ValidationType.Quiz(
                         listOf(
                             QuizQuestion(

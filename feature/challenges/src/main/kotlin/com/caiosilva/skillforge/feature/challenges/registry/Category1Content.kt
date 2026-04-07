@@ -5,6 +5,7 @@ import com.caiosilva.skillforge.core.model.Challenge
 import com.caiosilva.skillforge.core.model.ChecklistItem
 import com.caiosilva.skillforge.core.model.Difficulty
 import com.caiosilva.skillforge.core.model.QuizQuestion
+import com.caiosilva.skillforge.core.model.CodeValidationRule
 import com.caiosilva.skillforge.core.model.ValidationType
 
 internal fun buildCategory1Full(): Category = Category(
@@ -52,7 +53,60 @@ internal fun buildCategory1Full(): Category = Category(
                 "Add a Button centered horizontally at the bottom with a 24dp bottom margin",
                 "Use a horizontal Guideline at 50% to position an image in the upper half",
             ),
-            validationType = ValidationType.VisualComparison("Cat1ViewsJuniorExpected"),
+            validationType = ValidationType.VisualComparison(
+                expectedComposableName = "Cat1ViewsJuniorExpected",
+                codeStub = """
+                    <?xml version="1.0" encoding="utf-8"?>
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        xmlns:android="http://schemas.android.com/apk/res/android"
+                        xmlns:app="http://schemas.android.com/apk/res-auto"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent">
+
+                        <!-- TODO: Add a title TextView pinned to the top with 16dp margins -->
+
+                        <!-- TODO: Add a body TextView below the title with 8dp gap -->
+
+                        <!-- TODO: Add a Button centered horizontally at the bottom with 24dp margin -->
+
+                        <!-- TODO: Add a horizontal Guideline at 50% and position an image in the upper half -->
+
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "ConstraintLayout root",
+                        pattern = "androidx\\.constraintlayout\\.widget\\.ConstraintLayout",
+                        hint = "The root element must be a ConstraintLayout.",
+                    ),
+                    CodeValidationRule(
+                        name = "Title TextView constrained to top",
+                        pattern = "layout_constraintTop_toTopOf\\s*=\\s*[\"']parent[\"']",
+                        hint = "The title TextView must be constrained to the top of the parent.",
+                    ),
+                    CodeValidationRule(
+                        name = "Body below title constraint",
+                        pattern = "layout_constraintTop_toBottomOf",
+                        hint = "The body TextView must use a top-to-bottom constraint relative to the title.",
+                    ),
+                    CodeValidationRule(
+                        name = "Button bottom constraint",
+                        pattern = "layout_constraintBottom_toBottomOf\\s*=\\s*[\"']parent[\"']",
+                        hint = "The Button must be constrained to the bottom of the parent.",
+                    ),
+                    CodeValidationRule(
+                        name = "Horizontal Guideline at 50 percent",
+                        pattern = "layout_constraintGuide_percent\\s*=\\s*[\"']0\\.5[\"']",
+                        hint = "Add a horizontal Guideline with app:layout_constraintGuide_percent=\"0.5\".",
+                    ),
+                    CodeValidationRule(
+                        name = "0dp width with start and end constraints",
+                        pattern = "layout_width\\s*=\\s*[\"']0dp[\"']",
+                        hint = "Use android:layout_width=\"0dp\" together with start and end constraints to fill the constrained space.",
+                    ),
+                ),
+                referenceDescription = "A ConstraintLayout screen with a title TextView pinned near the top spanning the full width, a body TextView directly below it, a Button centered at the bottom, and an image positioned in the upper half delimited by a horizontal guideline at 50 percent.",
+            ),
             hints = listOf(
                 "Use app:layout_constraintHorizontal_bias to offset a view from center",
                 "A Guideline with app:layout_constraintGuide_percent=\"0.5\" sits at the vertical midpoint",
@@ -105,7 +159,67 @@ internal fun buildCategory1Full(): Category = Category(
                 "Animate the circle radius using a ValueAnimator when a public method is called",
                 "Override onMeasure to enforce a 1:1 aspect ratio",
             ),
-            validationType = ValidationType.VisualComparison("Cat1ViewsIntermediateExpected"),
+            validationType = ValidationType.VisualComparison(
+                expectedComposableName = "Cat1ViewsIntermediateExpected",
+                codeStub = """
+                    class CircleView @JvmOverloads constructor(
+                        context: Context,
+                        attrs: AttributeSet? = null,
+                    ) : View(context, attrs) {
+
+                        // TODO: Declare a Paint object outside onDraw
+                        // TODO: Read a custom color attribute from attrs
+
+                        var circleColor: Int = Color.BLUE
+                            set(value) { field = value; invalidate() }
+
+                        private var animatedRadius: Float = 0f
+
+                        // TODO: Override onMeasure to enforce a 1:1 aspect ratio
+
+                        override fun onDraw(canvas: Canvas) {
+                            // TODO: Draw a filled circle using the current animatedRadius and circleColor
+                        }
+
+                        fun animateRadius(targetRadius: Float) {
+                            // TODO: Use ValueAnimator to animate animatedRadius to targetRadius
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "View subclass",
+                        pattern = "class\\s+\\w+\\s*[^:]*:\\s*View\\s*\\(",
+                        hint = "Subclass View and use the @JvmOverloads constructor pattern.",
+                    ),
+                    CodeValidationRule(
+                        name = "Paint allocated outside onDraw",
+                        pattern = "private\\s+val\\s+\\w*[Pp]aint\\s*=\\s*Paint",
+                        hint = "Declare the Paint as a class-level val, not inside onDraw.",
+                    ),
+                    CodeValidationRule(
+                        name = "onDraw override",
+                        pattern = "override\\s+fun\\s+onDraw\\s*\\(\\s*canvas\\s*:\\s*Canvas",
+                        hint = "Override onDraw(canvas: Canvas) to perform drawing.",
+                    ),
+                    CodeValidationRule(
+                        name = "onMeasure override for 1:1 ratio",
+                        pattern = "override\\s+fun\\s+onMeasure\\s*\\(",
+                        hint = "Override onMeasure and call setMeasuredDimension with equal width and height.",
+                    ),
+                    CodeValidationRule(
+                        name = "ValueAnimator for radius animation",
+                        pattern = "ValueAnimator\\.ofFloat",
+                        hint = "Use ValueAnimator.ofFloat and addUpdateListener to animate the radius.",
+                    ),
+                    CodeValidationRule(
+                        name = "Custom attribute reading",
+                        pattern = "obtainStyledAttributes",
+                        hint = "Read custom attributes with context.obtainStyledAttributes and call recycle() after.",
+                    ),
+                ),
+                referenceDescription = "A square custom View that renders a filled circle centered in its bounds. The circle color is configurable via a custom XML attribute, and a public method triggers a smooth radius animation that grows the circle to fill the view.",
+            ),
             hints = listOf(
                 "Declare attrs.xml with <declare-styleable> and retrieve with context.obtainStyledAttributes",
                 "Use ValueAnimator.ofFloat and addUpdateListener to drive the animation",
@@ -158,7 +272,66 @@ internal fun buildCategory1Full(): Category = Category(
                 "Measure the group's height as wrap_content when no explicit height is set",
                 "Write a unit test asserting correct child positioning for two children",
             ),
-            validationType = ValidationType.UnitTest("Cat1ViewsAdvancedTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat1ViewsAdvancedTest",
+                codeStub = """
+                    class VerticalStackLayout @JvmOverloads constructor(
+                        context: Context,
+                        attrs: AttributeSet? = null,
+                    ) : ViewGroup(context, attrs) {
+
+                        var spacing: Int = 0
+
+                        override fun generateLayoutParams(attrs: AttributeSet?): LayoutParams =
+                            MarginLayoutParams(context, attrs)
+
+                        override fun generateDefaultLayoutParams(): LayoutParams =
+                            MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+
+                        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                            // TODO: Measure each visible child with measureChildWithMargins.
+                            // TODO: Sum child heights plus margins and spacing.
+                            // TODO: Call setMeasuredDimension with resolveSize for height.
+                        }
+
+                        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                            // TODO: Place each visible child sequentially, respecting top/bottom margins.
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "ViewGroup subclass",
+                        pattern = "class\\s+\\w+\\s*[^:]*:\\s*ViewGroup\\s*\\(",
+                        hint = "Subclass ViewGroup and use the @JvmOverloads constructor.",
+                    ),
+                    CodeValidationRule(
+                        name = "onMeasure override",
+                        pattern = "override\\s+fun\\s+onMeasure\\s*\\(",
+                        hint = "Override onMeasure to accumulate child heights and call setMeasuredDimension.",
+                    ),
+                    CodeValidationRule(
+                        name = "onLayout override",
+                        pattern = "override\\s+fun\\s+onLayout\\s*\\(",
+                        hint = "Override onLayout to position each visible child sequentially.",
+                    ),
+                    CodeValidationRule(
+                        name = "GONE visibility check",
+                        pattern = "visibility\\s*==\\s*GONE|GONE\\s*->",
+                        hint = "Skip children with visibility == GONE so they do not consume space.",
+                    ),
+                    CodeValidationRule(
+                        name = "MarginLayoutParams support",
+                        pattern = "MarginLayoutParams",
+                        hint = "Return MarginLayoutParams from generateLayoutParams and generateDefaultLayoutParams.",
+                    ),
+                    CodeValidationRule(
+                        name = "measureChildWithMargins usage",
+                        pattern = "measureChildWithMargins\\s*\\(",
+                        hint = "Use measureChildWithMargins instead of measureChild to respect margin values.",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Use measureChildWithMargins instead of measureChild to respect margins",
                 "resolveSize reconciles your computed size with the parent's MeasureSpec",
@@ -313,7 +486,67 @@ internal fun buildCategory1Full(): Category = Category(
                 "Bind user name and a formatted label to item views in onBindViewHolder",
                 "Wire the adapter to a RecyclerView with LinearLayoutManager",
             ),
-            validationType = ValidationType.UnitTest("Cat1RvJuniorTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat1RvJuniorTest",
+                codeStub = """
+                    data class User(val id: Int, val name: String)
+
+                    class UserAdapter : ListAdapter<User, UserAdapter.ViewHolder>(UserDiff) {
+
+                        class ViewHolder(val binding: ItemUserBinding) :
+                            RecyclerView.ViewHolder(binding.root)
+
+                        object UserDiff : DiffUtil.ItemCallback<User>() {
+                            override fun areItemsTheSame(oldItem: User, newItem: User): Boolean {
+                                // TODO: Compare by id
+                                return false
+                            }
+
+                            override fun areContentsTheSame(oldItem: User, newItem: User): Boolean {
+                                // TODO: Compare full equality
+                                return false
+                            }
+                        }
+
+                        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+                            // TODO: Inflate ItemUserBinding and return ViewHolder
+                            TODO()
+                        }
+
+                        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+                            val user = getItem(position)
+                            // TODO: Bind user.name and a formatted label to holder.binding
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "User data class with id and name",
+                        pattern = "data\\s+class\\s+User\\s*\\(.*val\\s+id\\s*:\\s*Int.*val\\s+name\\s*:\\s*String",
+                        hint = "Define a User data class with an Int id and String name field.",
+                    ),
+                    CodeValidationRule(
+                        name = "ListAdapter subclass",
+                        pattern = "class\\s+\\w+\\s*:\\s*ListAdapter\\s*<",
+                        hint = "Extend ListAdapter with the User type and a DiffUtil.ItemCallback.",
+                    ),
+                    CodeValidationRule(
+                        name = "areItemsTheSame comparing by id",
+                        pattern = "areItemsTheSame[\\s\\S]*?oldItem\\.id\\s*==\\s*newItem\\.id",
+                        hint = "areItemsTheSame must compare items by their id property.",
+                    ),
+                    CodeValidationRule(
+                        name = "areContentsTheSame using equality",
+                        pattern = "areContentsTheSame[\\s\\S]*?oldItem\\s*==\\s*newItem",
+                        hint = "areContentsTheSame should compare the entire User for full equality.",
+                    ),
+                    CodeValidationRule(
+                        name = "ViewHolder with ViewBinding",
+                        pattern = "class\\s+ViewHolder\\s*\\(.*Binding\\)",
+                        hint = "The ViewHolder should hold a ViewBinding reference to avoid repeated findViewById calls.",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "areItemsTheSame checks identity (same database row); areContentsTheSame checks equality",
                 "Never modify the list passed to submitList — create a new list for each update",
@@ -367,8 +600,87 @@ internal fun buildCategory1Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 types = listOf(
-                    ValidationType.UnitTest("Cat1RvIntermediateTest"),
-                    ValidationType.VisualComparison("Cat1RvIntermediateExpected"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat1RvIntermediateTest",
+                        codeStub = """
+                            sealed class FeedItem {
+                                data class Header(val title: String) : FeedItem()
+                                data class Content(val id: Int, val body: String) : FeedItem()
+                                data object Divider : FeedItem()
+                            }
+
+                            class FeedAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+                                companion object {
+                                    const val VIEW_TYPE_HEADER = 0
+                                    const val VIEW_TYPE_CONTENT = 1
+                                    const val VIEW_TYPE_DIVIDER = 2
+                                }
+
+                                private val items: MutableList<FeedItem> = mutableListOf()
+
+                                override fun getItemViewType(position: Int): Int {
+                                    // TODO: Return the correct constant based on item type
+                                    return VIEW_TYPE_CONTENT
+                                }
+
+                                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                                    // TODO: Inflate the correct layout and return the matching ViewHolder
+                                    TODO()
+                                }
+
+                                override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                                    // TODO: Cast holder and bind the data for the matching item type
+                                }
+
+                                override fun getItemCount(): Int = items.size
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "Sealed class FeedItem with three subtypes",
+                                pattern = "sealed\\s+class\\s+FeedItem[\\s\\S]*?data\\s+class\\s+Header[\\s\\S]*?data\\s+class\\s+Content[\\s\\S]*?data\\s+object\\s+Divider",
+                                hint = "Define FeedItem as a sealed class with Header, Content, and Divider subtypes.",
+                            ),
+                            CodeValidationRule(
+                                name = "getItemViewType implemented",
+                                pattern = "override\\s+fun\\s+getItemViewType\\s*\\(",
+                                hint = "Override getItemViewType and return a distinct constant for each FeedItem subtype.",
+                            ),
+                            CodeValidationRule(
+                                name = "View type constants defined",
+                                pattern = "VIEW_TYPE_HEADER|VIEW_TYPE_CONTENT|VIEW_TYPE_DIVIDER",
+                                hint = "Define integer constants for each view type in a companion object.",
+                            ),
+                            CodeValidationRule(
+                                name = "Separate ViewHolder classes",
+                                pattern = "class\\s+HeaderViewHolder|class\\s+ContentViewHolder|class\\s+DividerViewHolder",
+                                hint = "Create a distinct ViewHolder subclass for each view type.",
+                            ),
+                        ),
+                    ),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat1RvIntermediateExpected",
+                        codeStub = """
+                            // TODO: Build a RecyclerView screen that renders a mixed feed with:
+                            // - Section headers (bold title text)
+                            // - Content items (body text with an ID label)
+                            // - Thin divider lines between sections
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "RecyclerView present in layout",
+                                pattern = "RecyclerView|androidx\\.recyclerview\\.widget\\.RecyclerView",
+                                hint = "Add a RecyclerView to the layout and wire up the FeedAdapter.",
+                            ),
+                            CodeValidationRule(
+                                name = "LinearLayoutManager attached",
+                                pattern = "LinearLayoutManager",
+                                hint = "Set a LinearLayoutManager on the RecyclerView.",
+                            ),
+                        ),
+                        referenceDescription = "A vertical list with alternating section headers (large bold text), content items (smaller body text with an ID label), and thin horizontal dividers separating each section.",
+                    ),
                 ),
             ),
             hints = listOf(
@@ -658,7 +970,66 @@ internal fun buildCategory1Full(): Category = Category(
                 "Call a JavaScript function from Kotlin using evaluateJavascript",
                 "Return a value from the bridge back to JavaScript and process it",
             ),
-            validationType = ValidationType.UnitTest("Cat1WebviewIntermediateTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat1WebviewIntermediateTest",
+                codeStub = """
+                    class WebAppInterface(private val context: Context) {
+
+                        // TODO: Annotate with @JavascriptInterface and implement showToast
+                        fun showToast(message: String) {
+                        }
+
+                        // TODO: Annotate with @JavascriptInterface and return the device model string
+                        fun getDeviceModel(): String = ""
+                    }
+
+                    class WebBridgeActivity : AppCompatActivity() {
+
+                        private lateinit var webView: WebView
+
+                        override fun onCreate(savedInstanceState: Bundle?) {
+                            super.onCreate(savedInstanceState)
+                            setContentView(R.layout.activity_web_bridge)
+                            webView = findViewById(R.id.webView)
+
+                            // TODO: Enable JavaScript in WebSettings
+                            // TODO: Register WebAppInterface under the name "Android"
+                            // TODO: Load the target URL
+                        }
+
+                        fun queryPageTitle() {
+                            // TODO: Use evaluateJavascript to fetch document.title and log the result
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "JavascriptInterface annotation present",
+                        pattern = "@JavascriptInterface",
+                        hint = "Annotate every method you want to expose to JavaScript with @JavascriptInterface.",
+                    ),
+                    CodeValidationRule(
+                        name = "JavaScript enabled in WebSettings",
+                        pattern = "javaScriptEnabled\\s*=\\s*true",
+                        hint = "Set webView.settings.javaScriptEnabled = true before registering the interface.",
+                    ),
+                    CodeValidationRule(
+                        name = "addJavascriptInterface called",
+                        pattern = "addJavascriptInterface\\s*\\(",
+                        hint = "Register the interface with webView.addJavascriptInterface(obj, \"Android\").",
+                    ),
+                    CodeValidationRule(
+                        name = "evaluateJavascript used",
+                        pattern = "evaluateJavascript\\s*\\(",
+                        hint = "Use webView.evaluateJavascript() to call JavaScript from Kotlin and receive the result.",
+                    ),
+                    CodeValidationRule(
+                        name = "At least two bridge methods",
+                        pattern = "@JavascriptInterface[\\s\\S]*?@JavascriptInterface",
+                        hint = "Expose at least two @JavascriptInterface methods: one for actions and one that returns a value.",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "@JavascriptInterface methods are called on a background thread — use runOnUiThread for UI operations",
                 "evaluateJavascript result is a JSON-encoded string; parse it accordingly",
@@ -745,7 +1116,68 @@ internal fun buildCategory1Full(): Category = Category(
                             ),
                         ),
                     ),
-                    ValidationType.UnitTest("Cat1WebviewAdvancedTest"),
+                    ValidationType.UnitTest(
+                        testClassName = "Cat1WebviewAdvancedTest",
+                        codeStub = """
+                            class WebCacheActivity : AppCompatActivity() {
+
+                                private lateinit var webView: WebView
+
+                                override fun onCreate(savedInstanceState: Bundle?) {
+                                    super.onCreate(savedInstanceState)
+                                    webView = WebView(this)
+                                    setContentView(webView)
+
+                                    // TODO: Inject an auth cookie via CookieManager before loading the URL
+                                    // TODO: Set cacheMode for offline fallback (LOAD_CACHE_ELSE_NETWORK)
+                                    // TODO: Assign a WebViewClient that intercepts .json URL patterns
+                                    webView.loadUrl("https://example.com/dashboard")
+                                }
+
+                                fun clearAllCookies() {
+                                    // TODO: Remove all cookies and flush the CookieManager
+                                }
+                            }
+
+                            class InterceptingWebViewClient : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): WebResourceResponse? {
+                                    // TODO: Return a local WebResourceResponse for .json paths,
+                                    //        null for everything else
+                                    return null
+                                }
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "CookieManager.setCookie called",
+                                pattern = "CookieManager\\.getInstance\\s*\\(\\s*\\)[\\s\\S]*?\\.setCookie\\s*\\(",
+                                hint = "Get the CookieManager instance and call setCookie before loading the URL.",
+                            ),
+                            CodeValidationRule(
+                                name = "CookieManager.flush called",
+                                pattern = "\\.flush\\s*\\(\\s*\\)",
+                                hint = "Call cookieManager.flush() after setting cookies to persist them before page load.",
+                            ),
+                            CodeValidationRule(
+                                name = "cacheMode set to LOAD_CACHE_ELSE_NETWORK",
+                                pattern = "cacheMode\\s*=\\s*WebSettings\\.LOAD_CACHE_ELSE_NETWORK",
+                                hint = "Set webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK for offline fallback.",
+                            ),
+                            CodeValidationRule(
+                                name = "shouldInterceptRequest overridden",
+                                pattern = "override\\s+fun\\s+shouldInterceptRequest\\s*\\(",
+                                hint = "Override shouldInterceptRequest in your WebViewClient to intercept specific URL patterns.",
+                            ),
+                            CodeValidationRule(
+                                name = "WebResourceResponse returned for intercepted paths",
+                                pattern = "WebResourceResponse\\s*\\(",
+                                hint = "Return a WebResourceResponse with the local data when the URL matches your pattern.",
+                            ),
+                        ),
+                    ),
                 ),
             ),
             hints = listOf(
@@ -1064,7 +1496,61 @@ internal fun buildCategory1Full(): Category = Category(
                 "Use announceForAccessibility to announce a status change when a form is submitted",
                 "Write unit tests verifying the AccessibilityNodeInfo properties",
             ),
-            validationType = ValidationType.UnitTest("Cat1A11yAdvancedTest"),
+            validationType = ValidationType.UnitTest(
+                testClassName = "Cat1A11yAdvancedTest",
+                codeStub = """
+                    class ToggleButton @JvmOverloads constructor(
+                        context: Context,
+                        attrs: AttributeSet? = null,
+                    ) : View(context, attrs) {
+
+                        var isActive: Boolean = false
+                            set(value) {
+                                field = value
+                                // TODO: Invalidate and refresh the accessibility delegate
+                            }
+
+                        init {
+                            // TODO: Set an AccessibilityDelegateCompat that reports:
+                            //   - roleDescription = "Toggle"
+                            //   - isCheckable = true
+                            //   - isChecked = isActive
+                            //   - dynamic action label ("Activate" or "Deactivate")
+                        }
+
+                        fun submitForm() {
+                            // TODO: Call announceForAccessibility with a success message
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "AccessibilityDelegateCompat set",
+                        pattern = "ViewCompat\\.setAccessibilityDelegate\\s*\\(",
+                        hint = "Use ViewCompat.setAccessibilityDelegate to attach the delegate without subclassing.",
+                    ),
+                    CodeValidationRule(
+                        name = "onInitializeAccessibilityNodeInfo overridden",
+                        pattern = "override\\s+fun\\s+onInitializeAccessibilityNodeInfo\\s*\\(",
+                        hint = "Override onInitializeAccessibilityNodeInfo and always call super first.",
+                    ),
+                    CodeValidationRule(
+                        name = "isCheckable and isChecked set on node info",
+                        pattern = "info\\.isCheckable\\s*=\\s*true[\\s\\S]*?info\\.isChecked",
+                        hint = "Set info.isCheckable = true and info.isChecked = isActive on the AccessibilityNodeInfoCompat.",
+                    ),
+                    CodeValidationRule(
+                        name = "roleDescription set",
+                        pattern = "info\\.roleDescription\\s*=",
+                        hint = "Set info.roleDescription to override the default role announced by TalkBack.",
+                    ),
+                    CodeValidationRule(
+                        name = "announceForAccessibility called",
+                        pattern = "ViewCompat\\.announceForAccessibility\\s*\\(",
+                        hint = "Call ViewCompat.announceForAccessibility(view, message) to announce form submission.",
+                    ),
+                ),
+            ),
             hints = listOf(
                 "Always call super.onInitializeAccessibilityNodeInfo before adding your modifications",
                 "AccessibilityNodeInfoCompat.isChecked must match the actual visual state — keep them in sync",
@@ -1194,7 +1680,67 @@ internal fun buildCategory1Full(): Category = Category(
                 "Display a list of ElevatedCards inside the Scaffold content area",
                 "Correctly apply innerPadding to avoid content rendering behind system bars",
             ),
-            validationType = ValidationType.VisualComparison("Cat1MaterialJuniorExpected"),
+            validationType = ValidationType.VisualComparison(
+                expectedComposableName = "Cat1MaterialJuniorExpected",
+                codeStub = """
+                    @Composable
+                    fun MaterialLayoutScreen(
+                        modifier: Modifier = Modifier,
+                    ) {
+                        var selectedRoute by remember { mutableStateOf("home") }
+
+                        Scaffold(
+                            topBar = {
+                                // TODO: Add a TopAppBar with a title and a back navigation icon
+                            },
+                            floatingActionButton = {
+                                // TODO: Add a FloatingActionButton with an Add icon
+                            },
+                            bottomBar = {
+                                // TODO: Add a NavigationBar with at least two NavigationBarItems
+                                //       that update selectedRoute on click
+                            },
+                            modifier = modifier,
+                        ) { innerPadding ->
+                            // TODO: Display a LazyColumn of ElevatedCards inside the content area.
+                            //       Apply Modifier.padding(innerPadding) to avoid rendering behind system bars.
+                        }
+                    }
+                """.trimIndent(),
+                validationRules = listOf(
+                    CodeValidationRule(
+                        name = "Scaffold composable used",
+                        pattern = "Scaffold\\s*\\(",
+                        hint = "Use the Scaffold composable as the root layout to coordinate TopAppBar, FAB, and NavigationBar.",
+                    ),
+                    CodeValidationRule(
+                        name = "TopAppBar slot filled",
+                        pattern = "TopAppBar\\s*\\(",
+                        hint = "Fill the topBar slot with a TopAppBar composable.",
+                    ),
+                    CodeValidationRule(
+                        name = "FloatingActionButton present",
+                        pattern = "FloatingActionButton\\s*\\(",
+                        hint = "Add a FloatingActionButton in the floatingActionButton slot.",
+                    ),
+                    CodeValidationRule(
+                        name = "NavigationBar with at least two items",
+                        pattern = "NavigationBar[\\s\\S]*?NavigationBarItem[\\s\\S]*?NavigationBarItem",
+                        hint = "Add a NavigationBar with at least two NavigationBarItems that track the selected route.",
+                    ),
+                    CodeValidationRule(
+                        name = "innerPadding applied to content",
+                        pattern = "Modifier\\.padding\\s*\\(\\s*innerPadding\\s*\\)|padding\\s*\\(\\s*innerPadding\\s*\\)",
+                        hint = "Pass Modifier.padding(innerPadding) to the content composable to respect system bars.",
+                    ),
+                    CodeValidationRule(
+                        name = "ElevatedCard used in content area",
+                        pattern = "ElevatedCard\\s*\\(",
+                        hint = "Display ElevatedCards inside the Scaffold content lambda.",
+                    ),
+                ),
+                referenceDescription = "A Material 3 Scaffold screen with a TopAppBar at the top containing a title and back arrow, a FloatingActionButton in the bottom-right corner, a bottom NavigationBar with two selectable items, and a vertical list of ElevatedCards filling the main content area.",
+            ),
             hints = listOf(
                 "Pass innerPadding as Modifier.padding(innerPadding) to the content composable inside Scaffold",
                 "Use remember { mutableStateOf(\"home\") } to track the selected NavigationBar item",
@@ -1246,7 +1792,73 @@ internal fun buildCategory1Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 types = listOf(
-                    ValidationType.VisualComparison("Cat1MaterialIntermediateExpected"),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat1MaterialIntermediateExpected",
+                        codeStub = """
+                            private val LightColorScheme = lightColorScheme(
+                                primary = Color(0xFF1565C0),
+                                onPrimary = Color(0xFFFFFFFF),
+                                primaryContainer = Color(0xFFD6E4FF),
+                                secondary = Color(0xFF535F70),
+                                surface = Color(0xFFFAFCFF),
+                                // TODO: Define remaining required color roles
+                            )
+
+                            private val DarkColorScheme = darkColorScheme(
+                                // TODO: Mirror the light scheme with dark-appropriate values
+                            )
+
+                            val SkillForgeTypography = Typography(
+                                // TODO: Override at least three text styles (e.g. headlineLarge, bodyMedium, labelLarge)
+                            )
+
+                            val SkillForgeShapes = Shapes(
+                                // TODO: Define non-default corner radii for small, medium, and large categories
+                            )
+
+                            @Composable
+                            fun SkillForgeTheme(
+                                darkTheme: Boolean = isSystemInDarkTheme(),
+                                content: @Composable () -> Unit,
+                            ) {
+                                val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+                                MaterialTheme(
+                                    colorScheme = colorScheme,
+                                    typography = SkillForgeTypography,
+                                    shapes = SkillForgeShapes,
+                                    content = content,
+                                )
+                            }
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "lightColorScheme and darkColorScheme defined",
+                                pattern = "lightColorScheme\\s*\\([\\s\\S]*?\\)[\\s\\S]*?darkColorScheme\\s*\\(",
+                                hint = "Define both a LightColorScheme using lightColorScheme() and a DarkColorScheme using darkColorScheme().",
+                            ),
+                            CodeValidationRule(
+                                name = "Custom Typography with overrides",
+                                pattern = "Typography\\s*\\([\\s\\S]*?=\\s*TextStyle",
+                                hint = "Create a Typography instance and override at least three named text styles.",
+                            ),
+                            CodeValidationRule(
+                                name = "Custom Shapes defined",
+                                pattern = "Shapes\\s*\\(",
+                                hint = "Create a Shapes instance with non-default corner size values.",
+                            ),
+                            CodeValidationRule(
+                                name = "MaterialTheme wraps content",
+                                pattern = "MaterialTheme\\s*\\([\\s\\S]*?colorScheme[\\s\\S]*?typography[\\s\\S]*?shapes",
+                                hint = "Pass the custom colorScheme, typography, and shapes to MaterialTheme.",
+                            ),
+                            CodeValidationRule(
+                                name = "isSystemInDarkTheme used",
+                                pattern = "isSystemInDarkTheme\\s*\\(",
+                                hint = "Use isSystemInDarkTheme() to automatically switch between light and dark schemes.",
+                            ),
+                        ),
+                        referenceDescription = "A themed app screen demonstrating the custom Material 3 design system with the brand primary color applied to buttons and top bars, custom rounded shapes on cards, and correctly switching between light and dark color palettes based on system preference.",
+                    ),
                     ValidationType.Checklist(
                         items = listOf(
                             ChecklistItem(
@@ -1313,7 +1925,86 @@ internal fun buildCategory1Full(): Category = Category(
             ),
             validationType = ValidationType.Combined(
                 types = listOf(
-                    ValidationType.VisualComparison("Cat1MaterialAdvancedExpected"),
+                    ValidationType.VisualComparison(
+                        expectedComposableName = "Cat1MaterialAdvancedExpected",
+                        codeStub = """
+                            @Composable
+                            fun SharedTransitionScope.ItemListScreen(
+                                items: List<Item>,
+                                animatedVisibilityScope: AnimatedVisibilityScope,
+                                onItemClick: (Item) -> Unit,
+                                modifier: Modifier = Modifier,
+                            ) {
+                                LazyColumn(modifier = modifier) {
+                                    items(items) { item ->
+                                        Card(onClick = { onItemClick(item) }) {
+                                            AsyncImage(
+                                                model = item.imageUrl,
+                                                contentDescription = item.title,
+                                                modifier = Modifier.sharedElement(
+                                                    // TODO: Provide rememberSharedContentState with a unique key per item
+                                                    state = rememberSharedContentState(key = "image-${'$'}{item.id}"),
+                                                    animatedVisibilityScope = animatedVisibilityScope,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            @Composable
+                            fun SharedTransitionScope.ItemDetailScreen(
+                                item: Item,
+                                animatedVisibilityScope: AnimatedVisibilityScope,
+                                modifier: Modifier = Modifier,
+                            ) {
+                                Column(modifier = modifier) {
+                                    AsyncImage(
+                                        model = item.imageUrl,
+                                        contentDescription = item.title,
+                                        modifier = Modifier.sharedElement(
+                                            // TODO: Use the same key as in ItemListScreen
+                                            state = rememberSharedContentState(key = "image-${'$'}{item.id}"),
+                                            animatedVisibilityScope = animatedVisibilityScope,
+                                        ),
+                                    )
+                                    Text(item.title, style = MaterialTheme.typography.headlineMedium)
+                                }
+                            }
+
+                            // TODO: Wrap both composables in a SharedTransitionLayout inside a NavHost
+                            // TODO: Apply Fade Through transition to bottom navigation destinations
+                            // TODO: Apply Shared Axis X transition for multi-step onboarding
+                        """.trimIndent(),
+                        validationRules = listOf(
+                            CodeValidationRule(
+                                name = "SharedTransitionLayout wraps NavHost",
+                                pattern = "SharedTransitionLayout\\s*\\(",
+                                hint = "Wrap the NavHost with SharedTransitionLayout so both list and detail screens share the same scope.",
+                            ),
+                            CodeValidationRule(
+                                name = "sharedElement modifier applied",
+                                pattern = "\\.sharedElement\\s*\\(",
+                                hint = "Apply the sharedElement modifier to matching elements in both list and detail screens.",
+                            ),
+                            CodeValidationRule(
+                                name = "rememberSharedContentState with consistent key",
+                                pattern = "rememberSharedContentState\\s*\\(\\s*key\\s*=",
+                                hint = "Use rememberSharedContentState(key = \"image-${'$'}{item.id}\") in both screens with the same key.",
+                            ),
+                            CodeValidationRule(
+                                name = "Fade Through or enter/exit transitions set",
+                                pattern = "enterTransition|exitTransition|fadeThrough|fadeIn|fadeOut",
+                                hint = "Configure enterTransition and exitTransition on NavHost routes for Fade Through behavior.",
+                            ),
+                            CodeValidationRule(
+                                name = "animatedVisibilityScope used",
+                                pattern = "animatedVisibilityScope",
+                                hint = "Pass the animatedVisibilityScope from the NavGraph's AnimatedContent to each composable.",
+                            ),
+                        ),
+                        referenceDescription = "A list screen showing image cards that transition into a detail screen via a shared element animation on the image. Bottom navigation destinations cross-fade using the Fade Through pattern. An onboarding flow uses a horizontal slide (Shared Axis X) between steps.",
+                    ),
                     ValidationType.Quiz(
                         questions = listOf(
                             QuizQuestion(
